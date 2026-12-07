@@ -1,0 +1,3849 @@
+// ======= 状態 =======
+let tabs = [];       // { id, title, url, favicon, isNew, loading, groupId, muted, audible }
+let activeTabId = null;
+let tabCounter = 0;
+let closedTabs = []; // 閉じたタブ履歴（最大20件）
+let _dragTabId = null;
+
+// ======= ワークスペース & Chrome 風インラインタブグループ状態 =======
+const TG_STORAGE_KEY = 'libreda_tab_groups';
+const TG_ACTIVE_KEY = 'libreda_active_group';
+const CG_STORAGE_KEY = 'libreda_chrome_groups';
+const TG_COLORS = ['#8ab4f8', '#81c995', '#fdd663', '#f28b82', '#c58af9', '#9aa0a6'];
+const CG_COLORS = ['#8ab4f8', '#81c995', '#fdd663', '#f28b82', '#c58af9', '#78d9ec', '#ff8bcb', '#9aa0a6'];
+let tabGroups = [{ id: 'default', name: 'メイン', color: '#8ab4f8', theme: '' }];
+let activeGroupId = 'default';
+let _tgSelectedColor = TG_COLORS[0];
+let chromeGroups = []; // { id, title, color, collapsed }
+let _cgEditingId = null;
+
+function loadChromeGroups() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CG_STORAGE_KEY) || 'null');
+    if (Array.isArray(raw)) {
+      chromeGroups = raw.filter(g => g && g.id).map(g => ({
+        id: String(g.id),
+        title: String(g.title || '').slice(0, 24),
+        color: CG_COLORS.includes(g.color) ? g.color : CG_COLORS[0],
+        collapsed: !!g.collapsed,
+      }));
+    }
+  } catch {}
+}
+
+function saveChromeGroups() {
+  try {
+    localStorage.setItem(CG_STORAGE_KEY, JSON.stringify(chromeGroups));
+  } catch {}
+}
+
+function getChromeGroup(cgId) {
+  return cgId ? chromeGroups.find(g => g.id === cgId) || null : null;
+}
+
+function pruneEmptyChromeGroups() {
+  const used = new Set(tabs.map(t => t.chromeGroupId).filter(Boolean));
+  const before = chromeGroups.length;
+  chromeGroups = chromeGroups.filter(g => used.has(g.id));
+  if (chromeGroups.length !== before) saveChromeGroups();
+}
+
+function applyWorkspaceTheme(ws) {
+  const g = ws || tabGroups.find(x => x.id === activeGroupId);
+  const mode = (g && g.theme) ? g.theme : (localStorage.getItem('go_theme') || 'dark');
+  if (window.TC_PREFS && typeof window.TC_PREFS.applyTheme === 'function') {
+    window.TC_PREFS.applyTheme(mode);
+  }
+}
+
+function setActiveWorkspaceTheme(val) {
+  const g = tabGroups.find(x => x.id === activeGroupId);
+  if (!g) return;
+  g.theme = (val === 'dark' || val === 'light' || val === 'custom') ? val : '';
+  saveTabGroups();
+  applyWorkspaceTheme(g);
+}
+
+function loadTabGroups() {
+  loadChromeGroups();
+  try {
+    const raw = JSON.parse(localStorage.getItem(TG_STORAGE_KEY) || 'null');
+    if (Array.isArray(raw) && raw.length > 0) {
+      tabGroups = raw.filter(g => g && g.id && g.name).map(g => ({
+        id: String(g.id),
+        name: String(g.name).slice(0, 24),
+        color: TG_COLORS.includes(g.color) ? g.color : TG_COLORS[0],
+        theme: (g.theme === 'dark' || g.theme === 'light' || g.theme === 'custom') ? g.theme : '',
+      }));
+    }
+  } catch {}
+  if (!tabGroups.some(g => g.id === 'default')) {
+    tabGroups.unshift({ id: 'default', name: 'メイン', color: '#8ab4f8', theme: '' });
+  }
+  try {
+    const savedActive = localStorage.getItem(TG_ACTIVE_KEY);
+    activeGroupId = (savedActive && tabGroups.some(g => g.id === savedActive)) ? savedActive : tabGroups[0].id;
+  } catch {
+    activeGroupId = tabGroups[0].id;
+  }
+  applyWorkspaceTheme();
+}
+
+function saveTabGroups() {
+  try {
+    localStorage.setItem(TG_STORAGE_KEY, JSON.stringify(tabGroups));
+    localStorage.setItem(TG_ACTIVE_KEY, activeGroupId);
+  } catch {}
+}
+
+function getGroupTabs(gid) {
+  const id = gid || activeGroupId;
+  return tabs.filter(t => (t.groupId || 'default') === id);
+}
+
+function updateTabGroupButton() {
+  const g = tabGroups.find(x => x.id === activeGroupId) || tabGroups[0];
+  const dot = document.getElementById('tab-group-btn-dot');
+  const nameEl = document.getElementById('tab-group-btn-name');
+  const cntEl = document.getElementById('tab-group-btn-count');
+  if (dot && g) dot.style.background = g.color;
+  if (nameEl && g) nameEl.textContent = g.name;
+  if (cntEl) cntEl.textContent = String(getGroupTabs(activeGroupId).length);
+}
+
+function renderTabGroupPanel() {
+  const list = document.getElementById('tg-list');
+  if (list) {
+    list.innerHTML = '';
+    tabGroups.forEach(g => {
+      const cnt = getGroupTabs(g.id).length;
+      const row = document.createElement('div');
+      row.className = 'tg-item' + (g.id === activeGroupId ? ' active' : '');
+      row.innerHTML = `
+        <span class="tg-item-dot" style="background:${escHtml(g.color)}"></span>
+        <span class="tg-item-name">${escHtml(g.name)}</span>
+        <span class="tg-item-count">${cnt}</span>
+      `;
+      row.addEventListener('click', () => switchTabGroup(g.id));
+      if (g.id !== 'default') {
+        const renameBtn = document.createElement('button');
+        renameBtn.type = 'button';
+        renameBtn.className = 'tg-item-act';
+        renameBtn.title = '名前を変更';
+        renameBtn.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+        renameBtn.addEventListener('click', ev => { ev.stopPropagation(); renameTabGroup(g.id); });
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'tg-item-act danger';
+        delBtn.title = 'グループを削除';
+        delBtn.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+        delBtn.addEventListener('click', ev => { ev.stopPropagation(); deleteTabGroup(g.id); });
+        row.appendChild(renameBtn);
+        row.appendChild(delBtn);
+      }
+      list.appendChild(row);
+    });
+  }
+  const themeSel = document.getElementById('tg-theme-select');
+  if (themeSel) {
+    const curWs = tabGroups.find(x => x.id === activeGroupId);
+    themeSel.value = (curWs && curWs.theme) ? curWs.theme : '';
+  }
+  const sel = document.getElementById('tg-move-select');
+  const moveRow = document.getElementById('tg-move-row');
+  if (sel && moveRow) {
+    moveRow.style.display = tabGroups.length > 1 ? 'flex' : 'none';
+    sel.innerHTML = tabGroups.map(g => `<option value="${escHtml(g.id)}"${g.id === activeGroupId ? ' selected' : ''}>${escHtml(g.name)}</option>`).join('');
+  }
+  const picker = document.getElementById('tg-color-picker');
+  if (picker) {
+    picker.innerHTML = '';
+    TG_COLORS.forEach(c => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'tg-color-opt' + (c === _tgSelectedColor ? ' selected' : '');
+      b.style.background = c;
+      b.setAttribute('aria-label', c);
+      b.addEventListener('click', () => { _tgSelectedColor = c; renderTabGroupPanel(); });
+      picker.appendChild(b);
+    });
+  }
+}
+
+function toggleTabGroupPanel(ev) {
+  if (ev) ev.stopPropagation();
+  const panel = document.getElementById('tab-group-panel');
+  if (!panel) return;
+  const willOpen = !panel.classList.contains('open');
+  if (willOpen) {
+    if (typeof closeAllPanels === 'function') closeAllPanels();
+    renderTabGroupPanel();
+    panel.classList.add('open');
+  } else {
+    panel.classList.remove('open');
+  }
+}
+
+function closeTabGroupPanel() {
+  const panel = document.getElementById('tab-group-panel');
+  if (panel) panel.classList.remove('open');
+}
+
+function switchTabGroup(gid) {
+  if (!tabGroups.some(g => g.id === gid)) return;
+  activeGroupId = gid;
+  saveTabGroups();
+  applyWorkspaceTheme();
+  closeTabGroupPanel();
+  const gTabs = getGroupTabs(gid);
+  if (gTabs.length === 0) {
+    createTab(null, true);
+  } else {
+    renderTabs();
+    const curInGroup = gTabs.find(t => t.id === activeTabId);
+    setActiveTab((curInGroup || gTabs[gTabs.length - 1]).id);
+  }
+}
+
+function createTabGroupFromInput() {
+  const input = document.getElementById('tg-new-name');
+  const raw = input ? input.value.trim() : '';
+  const name = (raw || ('スペース ' + tabGroups.length)).slice(0, 24);
+  const id = 'grp_' + Date.now().toString(36);
+  tabGroups.push({ id, name, color: _tgSelectedColor, theme: '' });
+  if (input) input.value = '';
+  saveTabGroups();
+  switchTabGroup(id);
+}
+
+// ── Chrome 風インラインタブグループ操作 ──
+function createChromeGroupForTab(tabId, anchorEl) {
+  const tab = tabs.find(t => t.id === tabId);
+  if (!tab) return null;
+  const color = CG_COLORS[chromeGroups.length % CG_COLORS.length];
+  const cg = { id: 'cg_' + Date.now().toString(36) + '_' + Math.floor(Math.random() * 999), title: '', color, collapsed: false };
+  chromeGroups.push(cg);
+  tab.chromeGroupId = cg.id;
+  saveChromeGroups();
+  saveTabsToStorage();
+  renderTabs();
+  const chip = document.querySelector(`.cg-chip[data-cg-id="${cg.id}"]`);
+  openChromeGroupEditor(cg.id, chip || anchorEl);
+  return cg;
+}
+
+function addActiveTabToNewChromeGroup() {
+  closeTabGroupPanel();
+  if (activeTabId != null) createChromeGroupForTab(activeTabId, null);
+}
+
+function assignTabToChromeGroup(tabId, cgId) {
+  const tab = tabs.find(t => t.id === tabId);
+  if (!tab) return;
+  tab.chromeGroupId = cgId || null;
+  if (cgId) {
+    const cg = getChromeGroup(cgId);
+    if (cg) cg.collapsed = false;
+    // 同じグループの末尾隣へ並べて Chrome らしくまとめる
+    const fromIdx = tabs.indexOf(tab);
+    let lastSame = -1;
+    tabs.forEach((t, i) => { if (i !== fromIdx && t.chromeGroupId === cgId && (t.groupId || 'default') === (tab.groupId || 'default')) lastSame = i; });
+    if (lastSame !== -1 && fromIdx !== -1) {
+      tabs.splice(fromIdx, 1);
+      const insertAt = fromIdx < lastSame ? lastSame : lastSame + 1;
+      tabs.splice(insertAt, 0, tab);
+    }
+  }
+  pruneEmptyChromeGroups();
+  saveChromeGroups();
+  saveTabsToStorage();
+  renderTabs();
+}
+
+function toggleChromeGroupCollapse(cgId) {
+  const cg = getChromeGroup(cgId);
+  if (!cg) return;
+  cg.collapsed = !cg.collapsed;
+  saveChromeGroups();
+  renderTabs();
+}
+
+function ungroupChromeGroup(cgId) {
+  tabs.forEach(t => { if (t.chromeGroupId === cgId) t.chromeGroupId = null; });
+  chromeGroups = chromeGroups.filter(g => g.id !== cgId);
+  closeChromeGroupEditor();
+  saveChromeGroups();
+  saveTabsToStorage();
+  renderTabs();
+}
+
+function closeChromeGroupTabs(cgId) {
+  const targetIds = tabs.filter(t => t.chromeGroupId === cgId).map(t => t.id);
+  closeChromeGroupEditor();
+  targetIds.forEach(id => closeTab(id));
+  pruneEmptyChromeGroups();
+  renderTabs();
+}
+
+function openNewTabInChromeGroup(cgId) {
+  const cg = getChromeGroup(cgId);
+  if (!cg) return;
+  cg.collapsed = false;
+  saveChromeGroups();
+  closeChromeGroupEditor();
+  const createdId = createTab(null, true);
+  if (createdId != null) {
+    assignTabToChromeGroup(createdId, cgId);
+    setActiveTab(createdId);
+  }
+}
+
+function closeChromeGroupEditor() {
+  _cgEditingId = null;
+  const pop = document.getElementById('cg-editor-popover');
+  if (pop) pop.classList.remove('open');
+}
+
+function closeTabCtxMenu() {
+  const m = document.getElementById('tab-ctx-menu');
+  if (m) m.classList.remove('open');
+}
+
+function openChromeGroupEditor(cgId, anchorEl) {
+  const cg = getChromeGroup(cgId);
+  const pop = document.getElementById('cg-editor-popover');
+  if (!cg || !pop) return;
+  closeTabCtxMenu();
+  _cgEditingId = cgId;
+
+  const titleInput = document.getElementById('cg-editor-title');
+  if (titleInput) {
+    titleInput.value = cg.title || '';
+    titleInput.oninput = () => {
+      cg.title = titleInput.value.slice(0, 24);
+      saveChromeGroups();
+      renderTabs();
+    };
+    titleInput.onkeydown = (ev) => {
+      if (ev.key === 'Enter' || ev.key === 'Escape') {
+        ev.preventDefault();
+        closeChromeGroupEditor();
+      }
+    };
+  }
+
+  const colorsEl = document.getElementById('cg-editor-colors');
+  if (colorsEl) {
+    colorsEl.innerHTML = '';
+    CG_COLORS.forEach(c => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cg-ed-color-dot' + (cg.color === c ? ' selected' : '');
+      btn.style.background = c;
+      btn.setAttribute('aria-label', c);
+      btn.onclick = (ev) => {
+        ev.stopPropagation();
+        cg.color = c;
+        saveChromeGroups();
+        renderTabs();
+        colorsEl.querySelectorAll('.cg-ed-color-dot').forEach(n => n.classList.toggle('selected', n === btn));
+      };
+      colorsEl.appendChild(btn);
+    });
+  }
+
+  const btnNew = document.getElementById('cg-ed-new-tab');
+  const btnUngrp = document.getElementById('cg-ed-ungroup');
+  const btnClose = document.getElementById('cg-ed-close');
+  if (btnNew) btnNew.onclick = () => openNewTabInChromeGroup(cgId);
+  if (btnUngrp) btnUngrp.onclick = () => ungroupChromeGroup(cgId);
+  if (btnClose) btnClose.onclick = () => closeChromeGroupTabs(cgId);
+
+  const rect = anchorEl ? anchorEl.getBoundingClientRect() : { left: 16, bottom: 44 };
+  const left = Math.max(8, Math.min(rect.left, window.innerWidth - 248));
+  const top = Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - 250));
+  pop.style.left = left + 'px';
+  pop.style.top = top + 'px';
+  pop.classList.add('open');
+  if (titleInput) setTimeout(() => titleInput.focus(), 10);
+}
+
+function openTabContextMenu(tab, ev) {
+  ev.preventDefault();
+  ev.stopPropagation();
+  closeChromeGroupEditor();
+  const menu = document.getElementById('tab-ctx-menu');
+  if (!menu) return;
+  menu.innerHTML = '';
+
+  const addBtn = (label, onClick, opts = {}) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'tctx-item' + (opts.danger ? ' danger' : '');
+    if (opts.dot) {
+      b.innerHTML = `<span class="tctx-dot" style="background:${escHtml(opts.dot)}"></span><span>${escHtml(label)}</span>`;
+    } else {
+      b.textContent = label;
+    }
+    b.onclick = (e) => { e.stopPropagation(); closeTabCtxMenu(); onClick(); };
+    menu.appendChild(b);
+  };
+  const addSep = () => {
+    const s = document.createElement('div');
+    s.className = 'tctx-sep';
+    menu.appendChild(s);
+  };
+
+  addBtn('新しいグループにタブを追加', () => createChromeGroupForTab(tab.id, null));
+  const wsCgIds = new Set(getGroupTabs(activeGroupId).map(t => t.chromeGroupId).filter(Boolean));
+  const availCgs = chromeGroups.filter(g => wsCgIds.has(g.id) && g.id !== tab.chromeGroupId);
+  if (availCgs.length > 0) {
+    const lbl = document.createElement('div');
+    lbl.className = 'tctx-label';
+    lbl.textContent = '既存のグループに追加';
+    menu.appendChild(lbl);
+    availCgs.forEach(cg => {
+      addBtn(cg.title || '無題のグループ', () => assignTabToChromeGroup(tab.id, cg.id), { dot: cg.color });
+    });
+  }
+  if (tab.chromeGroupId) {
+    addBtn('グループから削除', () => assignTabToChromeGroup(tab.id, null));
+  }
+
+  if (tabGroups.length > 1) {
+    addSep();
+    const lbl = document.createElement('div');
+    lbl.className = 'tctx-label';
+    lbl.textContent = 'ワークスペースへ移動';
+    menu.appendChild(lbl);
+    tabGroups.filter(w => w.id !== (tab.groupId || 'default')).forEach(w => {
+      addBtn(w.name, () => {
+        tab.groupId = w.id;
+        tab.chromeGroupId = null;
+        pruneEmptyChromeGroups();
+        saveTabsToStorage();
+        switchTabGroup(w.id);
+      }, { dot: w.color });
+    });
+  }
+
+  addSep();
+  addBtn('タブを複製', () => {
+    const dupId = createTab(tab.isNew ? null : (tab.url || tab.displayUrl), true);
+    if (dupId != null && tab.chromeGroupId) assignTabToChromeGroup(dupId, tab.chromeGroupId);
+  });
+  addBtn(tab.muted ? 'ミュートを解除' : 'タブをミュート', () => toggleTabMute(tab.id));
+  addBtn('タブを閉じる', () => closeTab(tab.id), { danger: true });
+
+  menu.classList.add('open');
+  const mw = menu.offsetWidth || 215;
+  const mh = menu.offsetHeight || 220;
+  const x = Math.max(8, Math.min(ev.clientX, window.innerWidth - mw - 8));
+  const y = Math.max(8, Math.min(ev.clientY, window.innerHeight - mh - 8));
+  menu.style.left = x + 'px';
+  menu.style.top = y + 'px';
+}
+
+document.addEventListener('click', (ev) => {
+  const pop = document.getElementById('cg-editor-popover');
+  if (pop && pop.classList.contains('open') && !pop.contains(ev.target) && !ev.target.closest('.cg-chip')) {
+    closeChromeGroupEditor();
+  }
+  const menu = document.getElementById('tab-ctx-menu');
+  if (menu && menu.classList.contains('open') && !menu.contains(ev.target)) {
+    closeTabCtxMenu();
+  }
+});
+
+function renameTabGroup(gid) {
+  const g = tabGroups.find(x => x.id === gid);
+  if (!g) return;
+  const next = prompt('グループ名を変更', g.name);
+  if (next && next.trim()) {
+    g.name = next.trim().slice(0, 24);
+    saveTabGroups();
+    updateTabGroupButton();
+    renderTabGroupPanel();
+  }
+}
+
+function deleteTabGroup(gid) {
+  if (gid === 'default') return;
+  const idx = tabGroups.findIndex(x => x.id === gid);
+  if (idx === -1) return;
+  tabs.forEach(t => { if (t.groupId === gid) t.groupId = 'default'; });
+  tabGroups.splice(idx, 1);
+  if (activeGroupId === gid) activeGroupId = 'default';
+  saveTabGroups();
+  saveTabsToStorage();
+  renderTabs();
+  renderTabGroupPanel();
+  const gTabs = getGroupTabs(activeGroupId);
+  if (gTabs.length > 0 && !gTabs.some(t => t.id === activeTabId)) {
+    setActiveTab(gTabs[gTabs.length - 1].id);
+  }
+}
+
+function moveActiveTabToGroup(targetGid) {
+  if (!tabGroups.some(g => g.id === targetGid)) return;
+  const tab = tabs.find(t => t.id === activeTabId);
+  if (!tab || (tab.groupId || 'default') === targetGid) return;
+  tab.groupId = targetGid;
+  saveTabsToStorage();
+  switchTabGroup(targetGid);
+}
+
+// ======= タブ単位ミュート & 音声検知 =======
+const AUDIO_SVG_ON = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
+const AUDIO_SVG_MUTE = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
+
+function _collectMediaElements(doc, out) {
+  if (!doc) return;
+  try {
+    // getElementsByTagName はライブコレクションで querySelectorAll より軽い（800ms毎に呼ぶため）
+    const a = doc.getElementsByTagName('audio');
+    for (let i = 0; i < a.length; i++) out.push(a[i]);
+    const v = doc.getElementsByTagName('video');
+    for (let i = 0; i < v.length; i++) out.push(v[i]);
+    const f = doc.getElementsByTagName('iframe');
+    for (let i = 0; i < f.length; i++) {
+      try { const d = f[i].contentDocument; if (d) _collectMediaElements(d, out); } catch {}
+    }
+  } catch {}
+}
+
+function applyTabMuteToFrame(tab) {
+  if (!tab) return;
+  const frame = document.getElementById('frame-' + tab.id);
+  if (!frame) return;
+  const medias = [];
+  try { _collectMediaElements(frame.contentDocument, medias); } catch {}
+  medias.forEach(m => {
+    try { m.muted = !!tab.muted; } catch {}
+  });
+}
+
+function updateTabAudioBadge(tab) {
+  const el = document.querySelector(`.strip-tab[data-id="${tab.id}"]`);
+  if (!el) return;
+  el.classList.toggle('is-audible', !!tab.audible);
+  el.classList.toggle('is-muted', !!tab.muted);
+  const btn = el.querySelector('.strip-tab-audio');
+  if (btn) {
+    btn.innerHTML = tab.muted ? AUDIO_SVG_MUTE : AUDIO_SVG_ON;
+    btn.title = tab.muted ? 'ミュート解除' : 'このタブをミュート';
+    btn.setAttribute('aria-label', btn.title);
+  }
+}
+
+function toggleTabMute(id, ev) {
+  if (ev) ev.stopPropagation();
+  const tab = tabs.find(t => t.id === id);
+  if (!tab) return;
+  tab.muted = !tab.muted;
+  applyTabMuteToFrame(tab);
+  updateTabAudioBadge(tab);
+}
+
+function syncAllTabsAudio() {
+  if (document.hidden) return;
+  for (const tab of tabs) {
+    if (tab.isNew) continue;
+    const frame = document.getElementById('frame-' + tab.id);
+    if (!frame) continue;
+    const medias = [];
+    try { _collectMediaElements(frame.contentDocument, medias); } catch {}
+    let playing = false;
+    for (const m of medias) {
+      try {
+        if (tab.muted && !m.muted) m.muted = true;
+        if (!m.paused && !m.ended && m.readyState >= 2 && m.volume > 0) playing = true;
+      } catch {}
+    }
+    if (Boolean(tab.audible) !== playing) {
+      tab.audible = playing;
+      updateTabAudioBadge(tab);
+    }
+  }
+}
+setInterval(syncAllTabsAudio, 1200);
+
+// ======= リンクホバー先読み（Instant Click）=======
+const _prefetchedUrls = new Set();
+function sendSwPrefetch(proxyHref) {
+  if (!proxyHref || _prefetchedUrls.has(proxyHref)) return;
+  _prefetchedUrls.add(proxyHref);
+  setTimeout(() => _prefetchedUrls.delete(proxyHref), 12000);
+  try {
+    const raw = decodeProxyUrl(proxyHref);
+    if (raw) preconnectUrl(raw);
+  } catch {}
+  try {
+    if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
+      navigator.serviceWorker.getRegistration('/xr1-service/').then(reg => {
+        const sw = reg && (reg.active || reg.waiting);
+        if (sw) sw.postMessage({ type: 'libreda-prefetch', url: proxyHref });
+      }).catch(() => {});
+    }
+  } catch {}
+}
+
+function attachLinkPrefetcher(iframe) {
+  try {
+    const doc = iframe && iframe.contentDocument;
+    if (!doc || doc._libredaPrefetchBound) return;
+    doc._libredaPrefetchBound = true;
+    let hoverTimer = null;
+    const pickAnchor = (target) => {
+      const a = target && target.closest ? target.closest('a[href]') : null;
+      if (!a || a.hasAttribute('download') || a.target === '_blank') return null;
+      const href = a.href || '';
+      if (!href.startsWith(location.origin + '/xr1-service/')) return null;
+      if (href.split('#')[0] === (doc.location && doc.location.href ? doc.location.href.split('#')[0] : '')) return null;
+      const raw = decodeProxyUrl(href);
+      if (!raw || /\/(logout|signout|sign_out|delete|remove)\b/i.test(raw)) return null;
+      return href;
+    };
+    doc.addEventListener('mouseover', (e) => {
+      const href = pickAnchor(e.target);
+      if (!href) return;
+      clearTimeout(hoverTimer);
+      hoverTimer = setTimeout(() => sendSwPrefetch(href), 65);
+    }, { passive: true });
+    doc.addEventListener('mouseout', () => { clearTimeout(hoverTimer); }, { passive: true });
+    doc.addEventListener('touchstart', (e) => {
+      const href = pickAnchor(e.target);
+      if (href) sendSwPrefetch(href);
+    }, { passive: true });
+  } catch {}
+}
+
+// サーバー側DNSキャッシュを事前ウォームアップ（ショートカットホバー時など）
+const _preconnectedHosts = new Set();
+function preconnectUrl(url) {
+  try {
+    const host = new URL(url).hostname;
+    if (!host || _preconnectedHosts.has(host)) return;
+    _preconnectedHosts.add(host);
+    setTimeout(() => _preconnectedHosts.delete(host), 55000);
+    fetch('/api/preconnect?host=' + encodeURIComponent(host), { keepalive: true }).catch(() => {});
+  } catch {}
+}
+
+const ENGINES = {
+  google:     q => 'https://google.com/search?q='+encodeURIComponent(q),
+  bing:       q => 'https://bing.com/search?q='+encodeURIComponent(q),
+  duckduckgo: q => 'https://duckduckgo.com/?q='+encodeURIComponent(q),
+  yahoo:      q => 'https://search.yahoo.co.jp/search?p='+encodeURIComponent(q),
+  brave:      q => 'https://search.brave.com/search?q='+encodeURIComponent(q),
+};
+const ENGINE_ICONS = {
+  google: `<svg width="18" height="18" viewBox="0 0 48 48"><path fill="#4285F4" d="M44.5 20H24v8.5h11.8C34.2 33.3 29.6 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.7 1.1 7.8 2.9l6-6C34.3 6.5 29.4 4.5 24 4.5 12.7 4.5 3.5 13.7 3.5 25S12.7 45.5 24 45.5c11 0 20-8 20-20.5 0-1.4-.1-2.7-.5-5z"/><path fill="#34A853" d="M6.3 15.7l7 5.1C15.1 17.2 19.2 14 24 14c3 0 5.7 1.1 7.8 2.9l6-6C34.3 6.5 29.4 4.5 24 4.5c-7.6 0-14.2 4.4-17.7 11.2z"/><path fill="#FBBC05" d="M24 45.5c5.3 0 10.1-1.8 13.8-4.8l-6.4-5.4C29.4 37.1 26.8 38 24 38c-5.5 0-10.2-3.6-11.9-8.6l-7 5.4C8.5 41.4 15.6 45.5 24 45.5z"/><path fill="#EA4335" d="M44.5 20H24v8.5h11.8c-.8 2.2-2.3 4.1-4.3 5.4l6.4 5.4C41.7 36.2 44.5 31 44.5 25c0-1.4-.1-2.7-.5-5z"/></svg>`,
+  bing: `<svg width="18" height="18" viewBox="0 0 24 24" fill="#0078D4"><path d="M5 2l4 1.4v13.8l4.6-2.6L9 12.4 13 6l6 8-7.5 4.3L5 20V2z"/></svg>`,
+  duckduckgo: `<svg width="18" height="18" viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#DE5833"/><circle cx="50" cy="42" r="22" fill="white"/><circle cx="58" cy="36" r="5" fill="#333"/><circle cx="60" cy="35" r="2" fill="white"/><path d="M35 65 Q50 80 65 65" stroke="#333" stroke-width="3" fill="none" stroke-linecap="round"/></svg>`,
+  yahoo: `<svg width="18" height="18" viewBox="0 0 48 48"><rect width="48" height="48" rx="8" fill="#720E9E"/><text x="7" y="36" font-family="Arial Black,sans-serif" font-weight="900" font-size="32" fill="white">Y!</text></svg>`,
+  brave: `<svg width="18" height="18" viewBox="0 0 24 24"><path fill="#FB542B" d="M21.5 8.3l-.9-2.1-1.5 1-1.2-3.2L16.2 5 15 2 12 3.2 9 2 7.8 5 6.1 4 4.9 7.2l-1.5-1-.9 2.1.9.8-.4 1.5.9.3v1.6l1 .4.4 1.6 1.1.1.7 1.4 1.1-.2 1 1.2 1-.5 1 .5 1-1.2 1.1.2.7-1.4 1.1-.1.4-1.6 1-.4v-1.6l.9-.3-.4-1.5.9-.8zM12 17.5l-3-1.8-.7-2 .5-2 1.5-1.2H12h1.7l1.5 1.2.5 2-.7 2-3 1.8z"/></svg>`,
+};
+let currentEngine = localStorage.getItem('searchengine') || 'duckduckgo';
+
+// ======= ローディングオーバーレイ =======
+function _showLoading(label) {
+  const overlay = document.getElementById('tc-loading-overlay');
+  const lbl = document.getElementById('tc-loading-label');
+  if (overlay) {
+    overlay.style.display = 'flex';
+    overlay.style.opacity = '1';
+  }
+  if (lbl && label) lbl.textContent = label;
+}
+function _hideLoading() {
+  const overlay = document.getElementById('tc-loading-overlay');
+  if (!overlay) return;
+  overlay.style.opacity = '0';
+  setTimeout(() => { overlay.style.display = 'none'; }, 300);
+}
+
+function _withTimeout(promise, ms = 8000, label = 'operation') {
+  let timer = null;
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} timeout`)), ms);
+  });
+  return Promise.race([Promise.resolve(promise), timeoutPromise]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
+// ======= 初期化 =======
+window.addEventListener('DOMContentLoaded', async () => {
+  // テーマ適用（HTMLの inline scriptでも行うが、DOMContentLoaded後も再適用）
+  _applyTheme(getGoTheme());
+  loadTabGroups();
+  updateTabGroupButton();
+  // タブ偽装を最初に適用
+  applyGoCloak();
+
+  _showLoading('読み込み中...');
+
+  // ブラウザにストレージの永続化を依頼（Cookie/IndexedDBが自動削除されにくくなる）
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch {}
+
+  // 起動を高速化するため、プロキシSW準備・XR1コーデック読込・セッションCookie掃除・アカウント復元を並列実行する
+  const purgePromise = (async () => {
+    try { if (typeof TC_COOKIES !== 'undefined') await TC_COOKIES.purgeSessionCookiesOnce(); } catch {}
+  })();
+  const proxyPromise = _withTimeout(ensureProxyReady(), 8000, 'ensureProxyReady').catch((e) => {
+    try { console.warn('[go] ensureProxyReady timeout/fail:', e && e.message); } catch {}
+  });
+  const xr1Promise = (async () => { try { await _xr1(); } catch {} })();
+
+  try {
+    // アカウント復元
+    if (typeof TC_ACCOUNT !== 'undefined') {
+      _showLoading('アカウントを復元しています...');
+      try {
+        await _withTimeout(TC_ACCOUNT.restoreSession(), 8000, 'restoreSession');
+      } catch (e) {
+        try { console.warn('[go] restoreSession timeout/fail:', e && e.message); } catch {}
+      }
+      currentEngine = TC_ACCOUNT.getEngine();
+      renderGoAccountUI();
+      // ログイン中ならUV cookieをサーバーから復元
+      if (TC_ACCOUNT.currentUser()) {
+        _showLoading('セッションを復元しています...');
+        try {
+          await _withTimeout(TC_ACCOUNT.restoreCookies(), 7000, 'restoreCookies');
+        } catch (e) {
+          try { console.warn('[go] restoreCookies timeout/fail:', e && e.message); } catch {}
+        }
+      }
+    }
+
+    // セッションから最初のURL取得（index.html からの plain URL または XR V1 符号）
+    const plainInitial = sessionStorage.getItem('xrInitialUrl');
+    sessionStorage.removeItem('xrInitialUrl');
+    const initialURL = sessionStorage.getItem('uvURL');
+    sessionStorage.removeItem('uvURL');
+
+    // 並列実行していた初期化の完了を待つ
+    _showLoading('プロキシを準備しています...');
+    await Promise.all([purgePromise, proxyPromise, xr1Promise]);
+
+    try { localStorage.removeItem('tc_yt_edu_keys_v1'); } catch {}
+
+    // 保存されたタブを復元、なければ新規
+    _showLoading('タブを復元しています...');
+    try {
+      await _withTimeout(loadTabsFromStorage(), 8000, 'loadTabsFromStorage');
+    } catch (e) {
+      try { console.warn('[go] loadTabsFromStorage timeout/fail:', e && e.message); } catch {}
+    }
+
+    if (plainInitial || initialURL) {
+      const strictHttpUrl = (s) => typeof s === 'string' && /^https?:\/\/[!-~]+$/i.test(s);
+      let decodedInitial = null;
+      if (plainInitial && strictHttpUrl(plainInitial)) {
+        decodedInitial = plainInitial;
+      } else if (initialURL) {
+        try {
+          const bIr = window.XR1 && window.XR1.codec && window.XR1.codec.base64;
+          if (bIr && typeof bIr.decode === 'function') {
+            const dIr = bIr.decode(initialURL);
+            if (strictHttpUrl(dIr) && bIr.encode(dIr) === initialURL) decodedInitial = dIr;
+          }
+        } catch (e) {}
+      }
+      let fullURL = null;
+      if (decodedInitial) {
+        try { fullURL = await buildProxyUrl(decodedInitial); } catch (e) { fullURL = null; }
+      } else {
+        try { console.warn('[go] 復元用URLの符号を判定できなかったため復元をスキップ:', String(initialURL).slice(0, 60)); } catch (e) {}
+      }
+
+      // どのサイトもアプリ内（ブラウザモード）のタブでプロキシ経由で開く。
+      // 新しいブラウザタブや about:blank のウィンドウは開かない。
+      createTab(fullURL, true);
+    } else if (tabs.length === 0) {
+      createTab(null, false); // ニュータブ
+    } else {
+      // 前回アクティブだったタブを表示（無ければ最後のタブ）
+      const lastActive = tabs.find(t => t.id === _restoredActiveId) || tabs[tabs.length - 1];
+      setActiveTab(lastActive.id);
+    }
+
+    // どのタブも選ばれていない状態（保存タブの復元直後など）だと
+    // コンテンツが空のままになるため、必ずどれかのタブを表示する
+    if (activeTabId === null && tabs.length > 0) {
+      setActiveTab(tabs[tabs.length - 1].id);
+    }
+
+    renderBookmarkBtn();
+    document.addEventListener('click', e => {
+      // 「外側をクリックしたら閉じる」処理。
+      let changed = false;
+      [
+        ['#bookmark-panel', 'bookmark'],
+        ['#history-panel', 'history'],
+        ['#more-options-panel', 'more'],
+        ['#ext-panel', 'ext'],
+        ['#cookie-panel', 'cookie'],
+        ['#site-panel', 'site'],
+        ['#translate-panel', 'translate'],
+        ['#userscript-panel', 'userscript'],
+      ].forEach(([selector, key]) => {
+        const panel = document.querySelector(selector);
+        if (!panel || !panel.classList.contains('open')) return;
+        if (panel.contains(e.target)) return;
+        if (e.target.closest(`[data-panel-toggle="${key}"]`)) return;
+        panel.classList.remove('open');
+        changed = true;
+      });
+      const acctMenu = document.getElementById('go-account-menu');
+      if (acctMenu && acctMenu.style.display === 'block' && !acctMenu.contains(e.target)) {
+        acctMenu.style.display = 'none';
+        changed = true;
+      }
+      const tgPanel = document.getElementById('tab-group-panel');
+      const tgBtn = document.getElementById('tab-group-btn');
+      if (tgPanel && tgPanel.classList.contains('open') && !tgPanel.contains(e.target) && (!tgBtn || !tgBtn.contains(e.target))) {
+        tgPanel.classList.remove('open');
+      }
+      if (changed) _syncMobileScrim();
+    });
+  } catch (e) {
+    try { console.error('[go] initialization error:', e); } catch {}
+    if (tabs.length === 0) createTab(null, false);
+  } finally {
+    _hideLoading();
+  }
+
+
+  // ページを離れる前にUV cookieをサーバーへ保存
+  window.addEventListener('beforeunload', () => {
+    if (typeof TC_ACCOUNT !== 'undefined' && TC_ACCOUNT.currentUser()) {
+      TC_ACCOUNT.saveCookies();
+    }
+  });
+
+  // 他タブ/他端末でデータが変わったら（account.js が tc:datasync を発火）
+  // 履歴・ブックマークのキャッシュを取り直し、開いているパネルを再描画する。
+  // これにより複数端末・複数タブ間で履歴とブックマークが同期表示される。
+  window.addEventListener('tc:datasync', async () => {
+    if (typeof TC_ACCOUNT === 'undefined' || !TC_ACCOUNT.currentUser()) return;
+    try {
+      await _syncBookmarks();
+      await _syncHistory();
+      renderBookmarkBtn();
+      if (document.getElementById('history-panel')?.classList.contains('open')) {
+        renderHistoryList();
+      }
+      if (document.getElementById('bookmark-panel')?.classList.contains('open')) {
+        renderBookmarkList();
+      }
+    } catch (e) {
+      try { console.warn('[go] datasync error:', e && e.message); } catch {}
+    }
+  });
+});
+
+// ======= タブ管理 =======
+function createTab(url, switchTo = true) {
+  const id = ++tabCounter;
+  const tab = { id, title: url ? 'Loading...' : 'New Tab', url: url || null, favicon: null, isNew: !url, groupId: activeGroupId, muted: false, audible: false, lastActiveAt: Date.now(), sleeping: false };
+  tabs.push(tab);
+  saveTabsToStorage();
+  renderTabs();
+  renderTabContent(tab);
+  if (switchTo || getGroupTabs(activeGroupId).length === 1) setActiveTab(id);
+  return id;
+}
+
+// 復元タブやスリープ中タブは表示するまでiframeを作らない（メモリ消費を抑える）
+function ensureTabLoaded(tab) {
+  if (!tab || (!tab.lazy && !tab.sleeping)) return;
+  const wasSleeping = !!tab.sleeping;
+  tab.lazy = false;
+  tab.sleeping = false;
+  tab.lastActiveAt = Date.now();
+  document.querySelectorAll(`.tab-content[data-id="${tab.id}"]`).forEach(el => el.remove());
+  renderTabContent(tab);
+  if (wasSleeping) {
+    renderTabs();
+    if (typeof updateTabSleepUi === 'function') updateTabSleepUi();
+  }
+}
+
+function setActiveTab(id) {
+  const prev = tabs.find(t => t.id === activeTabId);
+  if (prev) prev.lastActiveAt = Date.now();
+  activeTabId = id;
+  const nextTab = tabs.find(t => t.id === id);
+  if (nextTab) nextTab.lastActiveAt = Date.now();
+  ensureTabLoaded(nextTab);
+  // タブUI更新（旧タブ一覧の .tab）
+  document.querySelectorAll('.tab').forEach(t => {
+    t.classList.toggle('active', parseInt(t.dataset.id) === id);
+  });
+  // 上部タブストリップの見た目を同期（これがないと、ストリップから
+  // タブを押して移動してもアクティブ表示が前のタブのまま残る）
+  syncTabStripActive(id);
+  // コンテンツ切替
+  document.querySelectorAll('.tab-content').forEach(c => {
+    c.classList.toggle('active', parseInt(c.dataset.id) === id);
+  });
+  const tab = tabs.find(t => t.id === id);
+  if (tab) {
+    document.getElementById('address-input').value = tab.isNew ? '' : (tab.displayUrl || tab.url || '');
+    updateNavButtons();
+    renderBookmarkBtn();
+    // 開発者ツールが開いていたら表示中タブの内容に切り替える
+    if (window.DevTools) setTimeout(() => DevTools.onTabChange(), 100);
+    if (typeof updateTranslateButtonState === 'function') updateTranslateButtonState();
+    saveTabsToStorage(); // 「今見ているタブ」も保存する
+  }
+}
+
+function updateReopenBtn() {
+  const btn = document.getElementById('tab-strip-reopen-btn');
+  if (!btn) return;
+  btn.disabled = closedTabs.length === 0;
+  btn.classList.toggle('has-closed', closedTabs.length > 0);
+}
+
+function reopenClosedTab() {
+  if (!closedTabs.length) return;
+  const item = closedTabs.pop();
+  updateReopenBtn();
+  if (!item || !item.displayUrl) return;
+  const id = createTab(null, true);
+  navigateTab(id, item.displayUrl);
+}
+
+function closeTab(id, e) {
+  e && e.stopPropagation();
+  const idx = tabs.findIndex(t => t.id === id);
+  if (idx === -1) return;
+  const closing = tabs[idx];
+  if (closing && !closing.isNew) {
+    const rawUrl = closing.displayUrl || decodeProxyUrl(closing.url);
+    if (rawUrl && /^https?:\/\//i.test(rawUrl)) {
+      closedTabs.push({ displayUrl: rawUrl, title: closing.title || rawUrl, favicon: closing.favicon || '' });
+      if (closedTabs.length > 20) closedTabs.shift();
+      updateReopenBtn();
+    }
+  }
+  const wasActive = activeTabId === id;
+  tabs.splice(idx, 1);
+
+  // DOM削除（タブストリップ・コンテンツ・旧タブ一覧のすべて）
+  document.querySelector(`.strip-tab[data-id="${id}"]`)?.remove();
+  document.querySelector(`.tab[data-id="${id}"]`)?.remove();
+  const contentEl = document.querySelector(`.tab-content[data-id="${id}"]`);
+  if (contentEl) {
+    // iframe を先に空にしてから外す（動画や音声が鳴り続けるのを防ぐ）
+    const frame = contentEl.querySelector('iframe');
+    if (frame) { try { frame.src = 'about:blank'; } catch {} }
+    contentEl.remove();
+  }
+  saveTabsToStorage();
+
+  const groupTabs = getGroupTabs(activeGroupId);
+  if (groupTabs.length === 0) {
+    renderTabs();
+    createTab(null, true);
+    return;
+  }
+  // ストリップを再描画しないと、閉じたタブが画面上に残ってしまう
+  renderTabs();
+  if (wasActive) {
+    const next = groupTabs[Math.min(idx, groupTabs.length - 1)] || groupTabs[groupTabs.length - 1];
+    setActiveTab(next.id);
+  } else {
+    syncTabStripActive(activeTabId);
+  }
+}
+
+function newTab() {
+  createTab(null, true);
+}
+
+// 上部タブストリップのアクティブ表示だけを（再生成せずに）更新する
+function syncTabStripActive(id) {
+  const list = document.getElementById('tab-strip-list');
+  if (!list) return;
+  list.querySelectorAll('.strip-tab').forEach(el => {
+    const on = parseInt(el.dataset.id) === id;
+    el.classList.toggle('active', on);
+    el.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  // アクティブタブが隠れているときだけスクロールする（毎回スクロールすると操作が落ち着かない）
+  const el = list.querySelector('.strip-tab.active');
+  if (!el) return;
+  const lr = list.getBoundingClientRect();
+  const tr = el.getBoundingClientRect();
+  if (tr.left < lr.left || tr.right > lr.right) {
+    el.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+  }
+}
+
+function renderTabs() {
+  pruneEmptyChromeGroups();
+  const visibleTabs = getGroupTabs(activeGroupId);
+  updateTabGroupButton();
+  // タブカウントバッジ（互換用）
+  const badge = document.getElementById('tab-count-badge');
+  if (badge) badge.textContent = visibleTabs.length;
+
+  // タブストリップ（上部タブバー）を更新：Chrome 仕様のインライングループチップ＋折りたたみ対応
+  const stripList = document.getElementById('tab-strip-list');
+  if (!stripList) return;
+  stripList.innerHTML = '';
+
+  const renderedCgChips = new Set();
+  visibleTabs.forEach(tab => {
+    const cg = getChromeGroup(tab.chromeGroupId);
+    if (cg && !renderedCgChips.has(cg.id)) {
+      renderedCgChips.add(cg.id);
+      const grpCount = visibleTabs.filter(t => t.chromeGroupId === cg.id).length;
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'cg-chip' + (!cg.title ? ' is-unnamed' : '') + (cg.collapsed ? ' is-collapsed' : '');
+      chip.dataset.cgId = cg.id;
+      chip.style.setProperty('--cg-color', cg.color);
+      chip.title = (cg.title || 'グループ') + '（クリックで開閉 / 右クリックで編集）';
+      if (cg.title) {
+        chip.innerHTML = `<span class="cg-chip-title">${escHtml(cg.title)}</span>${cg.collapsed ? `<span class="cg-chip-count">${grpCount}</span>` : ''}`;
+      } else if (cg.collapsed) {
+        chip.classList.remove('is-unnamed');
+        chip.innerHTML = `<span class="cg-chip-count">${grpCount}</span>`;
+      }
+      chip.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        toggleChromeGroupCollapse(cg.id);
+      });
+      chip.addEventListener('contextmenu', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        openChromeGroupEditor(cg.id, chip);
+      });
+      chip.addEventListener('dblclick', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        openChromeGroupEditor(cg.id, chip);
+      });
+      // タブをチップへドロップするとそのグループへ追加
+      chip.addEventListener('dragover', (ev) => {
+        if (_dragTabId == null) return;
+        ev.preventDefault();
+        chip.classList.add('drag-over');
+      });
+      chip.addEventListener('dragleave', () => chip.classList.remove('drag-over'));
+      chip.addEventListener('drop', (ev) => {
+        ev.preventDefault();
+        chip.classList.remove('drag-over');
+        if (_dragTabId != null) {
+          const movedId = _dragTabId;
+          _dragTabId = null;
+          assignTabToChromeGroup(movedId, cg.id);
+        }
+      });
+      stripList.appendChild(chip);
+    }
+
+    // 折りたたみ中のグループに属するタブはタブバー上で非表示（Chrome と同じ仕様）
+    if (cg && cg.collapsed) return;
+
+    const el = document.createElement('div');
+    el.className = 'strip-tab'
+      + (tab.id === activeTabId ? ' active' : '')
+      + (tab.loading ? ' is-loading' : '')
+      + (tab.isNew ? ' is-new' : '')
+      + (tab.audible ? ' is-audible' : '')
+      + (tab.muted ? ' is-muted' : '')
+      + (tab.sleeping ? ' is-sleeping' : '')
+      + (cg ? ' in-cg' : '');
+    if (cg) el.style.setProperty('--cg-color', cg.color);
+    el.dataset.id = tab.id;
+    el.draggable = true;
+    el.title = (tab.title || 'New Tab') + (tab.sleeping ? '（スリープ中）' : '');
+    el.setAttribute('role', 'tab');
+    el.setAttribute('aria-selected', tab.id === activeTabId ? 'true' : 'false');
+    const iconHtml = tab.sleeping
+      ? `<span class="strip-tab-sleep-badge" title="メモリ節約のためスリープ中" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></span>`
+      : (tab.loading
+        ? `<span class="strip-tab-spinner" aria-hidden="true"></span>`
+        : (tab.favicon
+          ? `<img class="strip-tab-favicon" src="${escHtml(tab.favicon)}" onerror="this.style.display='none'">`
+          : `<svg class="strip-tab-favicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;flex-shrink:0"><circle cx="12" cy="12" r="10"/></svg>`));
+    const audioIcon = tab.muted ? AUDIO_SVG_MUTE : AUDIO_SVG_ON;
+    const audioTitle = tab.muted ? 'ミュート解除' : 'このタブをミュート';
+    el.innerHTML = `
+      ${iconHtml}
+      <span class="strip-tab-title">${escHtml(tab.title || (tab.isNew ? 'New Tab' : 'Loading…'))}</span>
+      <button class="strip-tab-audio" type="button" title="${audioTitle}" aria-label="${audioTitle}"
+              onclick="event.stopPropagation();toggleTabMute(${tab.id},event)">
+        ${audioIcon}
+      </button>
+      <button class="strip-tab-close" type="button" title="タブを閉じる" aria-label="タブを閉じる"
+              onclick="event.stopPropagation();closeTab(${tab.id},event)">
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    `;
+    el.addEventListener('click', ev => {
+      if (ev.target.closest('.strip-tab-close') || ev.target.closest('.strip-tab-audio')) return;
+      setActiveTab(tab.id);
+    });
+    el.addEventListener('contextmenu', ev => openTabContextMenu(tab, ev));
+    // ドラッグ並び替え（グループ所属タブへドロップするとそのグループに自動参加）
+    el.addEventListener('dragstart', ev => {
+      _dragTabId = tab.id;
+      el.classList.add('dragging');
+      try { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', String(tab.id)); } catch {}
+    });
+    el.addEventListener('dragover', ev => {
+      if (_dragTabId == null || _dragTabId === tab.id) return;
+      ev.preventDefault();
+      try { ev.dataTransfer.dropEffect = 'move'; } catch {}
+      el.classList.add('drag-over');
+    });
+    el.addEventListener('dragleave', () => { el.classList.remove('drag-over'); });
+    el.addEventListener('drop', ev => {
+      ev.preventDefault();
+      el.classList.remove('drag-over');
+      if (_dragTabId == null || _dragTabId === tab.id) return;
+      const fromIdx = tabs.findIndex(t => t.id === _dragTabId);
+      const toIdx = tabs.findIndex(t => t.id === tab.id);
+      if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return;
+      const [moved] = tabs.splice(fromIdx, 1);
+      moved.chromeGroupId = tab.chromeGroupId || null;
+      tabs.splice(toIdx, 0, moved);
+      _dragTabId = null;
+      pruneEmptyChromeGroups();
+      saveTabsToStorage();
+      renderTabs();
+    });
+    el.addEventListener('dragend', () => {
+      _dragTabId = null;
+      stripList.querySelectorAll('.strip-tab,.cg-chip').forEach(n => n.classList.remove('dragging', 'drag-over'));
+    });
+    // 中クリック（ホイール押し込み）でも閉じられるように
+    el.addEventListener('auxclick', ev => {
+      if (ev.button === 1) { ev.preventDefault(); closeTab(tab.id, ev); }
+    });
+    stripList.appendChild(el);
+  });
+
+  // アクティブタブが見えるようにスクロール
+  syncTabStripActive(activeTabId);
+}
+
+// ======= タブ一覧機能は削除済み（互換用の空スタブ）=======
+function renderTabsModal() {}
+function selectTabFromModal(id) { setActiveTab(id); }
+function openTabsModal() {}
+function closeTabsModal() {}
+function closeTabsModalOutside(e) {}
+
+// ======= 共有（Safari 風の共有ボタン）=======
+async function shareCurrentPage() {
+  const tab = tabs.find(t => t.id === activeTabId);
+  const url = (tab && tab.url) ? tab.url : '';
+  const title = (tab && tab.title) ? tab.title : document.title;
+  if (!url) {
+    if (typeof log === 'function') log('共有できるURLがありません', 'warn');
+    return;
+  }
+  // Web Share API が使えれば OS のシェアシートを開く
+  if (navigator.share) {
+    try {
+      await navigator.share({ title, url });
+      return;
+    } catch (e) {
+      // ユーザーがキャンセルした場合などはフォールバックしない
+      if (e && e.name === 'AbortError') return;
+    }
+  }
+  // フォールバック：クリップボードへコピー
+  try {
+    await navigator.clipboard.writeText(url);
+    if (typeof log === 'function') log('URLをコピーしました: ' + url, 'ok');
+  } catch {
+    if (typeof log === 'function') log('URLのコピーに失敗しました', 'err');
+  }
+}
+
+function focusAddressInput() {
+  const input = document.getElementById('address-input');
+  if (input) {
+    input.focus();
+    input.select();
+  }
+}
+
+function renderTabContent(tab) {
+  const area = document.getElementById('content-area');
+  const div = document.createElement('div');
+  div.className = 'tab-content' + (tab.id === activeTabId ? ' active' : '');
+  div.dataset.id = tab.id;
+
+  if (tab.isNew || !tab.url) {
+    div.innerHTML = buildNewTabHTML(tab.id);
+    area.appendChild(div);
+    // エンジン初期化
+    setTimeout(() => initNewTabEngine(tab.id), 0);
+  } else {
+    const wrapper = document.createElement('div');
+    wrapper.style.cssText = 'position:relative;flex:1;overflow:hidden;display:flex;flex-direction:column;';
+    const iframe = document.createElement('iframe');
+    iframe.className = 'browser-frame';
+    iframe.src = tab.url;
+    iframe.id = 'frame-' + tab.id;
+    // window.open によるポップアップ(X の OAuth ログイン等)を許可するための権限。
+    // これがないとプロキシ内のページから window.open が呼べず、Apple / Google /
+    // 電話番号ログインのポップアップがブロックされる。
+    iframe.setAttribute('allow',
+      'accelerometer; autoplay; camera; clipboard-read; clipboard-write; encrypted-media; ' +
+      'fullscreen; gamepad; gyroscope; microphone; midi; picture-in-picture; ' +
+      'pointer-lock; publickey-credentials-get; screen-wake-lock');
+    iframe.setAttribute('referrerpolicy', 'same-origin');
+    iframe.onload = () => {
+      scheduleExtensions(iframe);
+      onFrameLoad(tab.id, iframe);
+      attachFrameTracker(tab.id, iframe);
+      applyTabMuteToFrame(tab);
+      attachLinkPrefetcher(iframe);
+      if (typeof applyUserscriptsToFrame === 'function') applyUserscriptsToFrame(iframe, tab);
+      if (tab.id === activeTabId && typeof updateTranslateButtonState === 'function') updateTranslateButtonState();
+      // 開発者ツール: ページ読み込み完了で console / エラー / 通信フックを確実に張り直し、Elements を更新
+      if (window.DevTools) {
+        DevTools.watchFrame(tab.id, iframe);
+        if (tab.id === activeTabId) setTimeout(() => DevTools.refresh(), 100);
+      }
+    };
+    wrapper.appendChild(iframe);
+    // 読み込み開始直後から console / エラー / 通信を収集する
+    if (window.DevTools) DevTools.watchFrame(tab.id, iframe);
+    div.appendChild(wrapper);
+    area.appendChild(div);
+  }
+}
+
+// ======= Chrome風 ページ読み込みプログレスバー =======
+let _tcProgTimer = null;
+let _tcProgSafety = null;
+let _tcProgFade = null;
+function tcProgressStart() {
+  const bar = document.getElementById('tc-progress-bar');
+  const reloadBtn = document.getElementById('reload-btn');
+  if (reloadBtn) reloadBtn.classList.add('loading');
+  if (!bar) return;
+  clearTimeout(_tcProgTimer);
+  clearTimeout(_tcProgSafety);
+  clearTimeout(_tcProgFade);
+  bar.style.transition = 'none';
+  bar.style.width = '0%';
+  bar.style.opacity = '1';
+  void bar.offsetWidth;
+  bar.style.transition = 'width 0.35s cubic-bezier(0.2, 0, 0, 1), opacity 0.25s ease';
+  bar.style.width = '28%';
+  _tcProgTimer = setTimeout(() => {
+    bar.style.transition = 'width 1.4s cubic-bezier(0.1, 0.7, 0.3, 1), opacity 0.25s ease';
+    bar.style.width = '82%';
+  }, 240);
+  _tcProgSafety = setTimeout(tcProgressDone, 18000);
+}
+function tcProgressDone() {
+  const bar = document.getElementById('tc-progress-bar');
+  const reloadBtn = document.getElementById('reload-btn');
+  if (reloadBtn) reloadBtn.classList.remove('loading');
+  if (!bar) return;
+  clearTimeout(_tcProgTimer);
+  clearTimeout(_tcProgSafety);
+  clearTimeout(_tcProgFade);
+  bar.style.transition = 'width 0.18s cubic-bezier(0.2, 0, 0, 1), opacity 0.25s ease';
+  bar.style.width = '100%';
+  _tcProgFade = setTimeout(() => {
+    bar.style.opacity = '0';
+    _tcProgFade = setTimeout(() => { bar.style.width = '0%'; }, 260);
+  }, 150);
+}
+
+function onFrameLoad(tabId, iframe) {
+  if (tabId === activeTabId) tcProgressDone();
+  // iframe内フォーカス中でも Ctrl+F / Ctrl+Shift+T が効くようにキーを橋渡しする
+  try {
+    const win = iframe.contentWindow;
+    if (win && !win.__tcKeyBridge) {
+      win.__tcKeyBridge = true;
+      win.addEventListener('keydown', (e) => {
+        const mod = e.ctrlKey || e.metaKey;
+        if (mod && !e.shiftKey && !e.altKey && e.key && e.key.toLowerCase() === 'f') {
+          e.preventDefault();
+          tcFindOpen();
+        } else if (mod && e.shiftKey && !e.altKey && e.key && e.key.toLowerCase() === 't') {
+          e.preventDefault();
+          reopenClosedTab();
+        } else if (e.key === 'Escape') {
+          const fb = document.getElementById('find-bar');
+          if (fb && fb.classList.contains('open')) tcFindClose();
+        }
+      }, true);
+    }
+  } catch {}
+  try {
+    // iframeの「現在の」URLを取得して表示URL更新。
+    // iframe.src は最初に指定したURLのままで、リンク遷移後は古いページを指してしまう
+    // （履歴に同じページが二重に記録され、タブ復元も前のページに戻っていた）。
+    let src = iframe.src;
+    try {
+      const cur = iframe.contentWindow.location.href;
+      if (cur && cur !== 'about:blank') src = cur;
+    } catch {}
+    const decoded = decodeProxyUrl(src);
+    const tab = tabs.find(t => t.id === tabId);
+    if (tab) {
+      tab.url = src;
+      tab.displayUrl = decoded;
+      tab.isNew = false;
+      tab.loading = false;
+      // タイトル更新を試みる
+      try {
+        const title = iframe.contentDocument?.title;
+        if (title) { tab.title = title; }
+        else { tab.title = decoded || 'Page'; }
+      } catch { tab.title = decoded || 'Page'; }
+      // ファビコン
+      try {
+        const u = new URL(decoded);
+        tab.favicon = 'https://www.google.com/s2/favicons?domain=' + u.hostname + '&sz=32';
+      } catch {}
+      saveTabsToStorage();
+      renderTabs();
+      if (tabId === activeTabId) {
+        document.getElementById('address-input').value = decoded || src;
+        updateNavButtons();
+        renderBookmarkBtn();
+      }
+      // ログ
+      addLog(`ページ読み込み完了: ${(decoded || src).slice(0, 60)}`, 'ok');
+      setLogStatus('idle', 'Ready');
+      // 履歴に追記
+      addHistoryEntry({ title: tab.title, url: decoded || src, favicon: tab.favicon || '' });
+    }
+  } catch(e) {}
+}
+
+function decodeProxyUrl(src) {
+  if (!src) return '';
+  try {
+    const idx = src.indexOf('/xr1-service/');
+    if (idx >= 0 && window.XR1) {
+      let rest = src.slice(idx + '/xr1-service/'.length).split('#')[0];
+      const q = rest.indexOf('?'); if (q >= 0) rest = rest.slice(0, q);
+      try { return window.XR1.codec.base64.decode(rest); } catch (e) {}
+    }
+  } catch {}
+  return src;
+}
+
+// ======= iframe内部ナビゲーション追跡 (Task 3) =======
+// onFrameLoad は完全な onload 発火時しか呼ばれない。UVプロキシ内での
+// SPA式 pushState/replaceState ナビゲーションは onload を発火せず、
+// iframe.src も更新されないことがあるため、アドレスバーが古いままになる。
+// このトラッカーは contentWindow.location.href のポーリングと src 属性の
+// MutationObserver で内部ナビゲーションを検知し、アドレスバー・タブ・履歴を同期する。
+function attachFrameTracker(tabId, iframe) {
+  if (!iframe) return;
+  // 既存のトラッカーがあればクリーンアップ
+  if (iframe._tcTracker) {
+    try { clearInterval(iframe._tcTracker.interval); } catch {}
+    try { iframe._tcTracker.observer && iframe._tcTracker.observer.disconnect(); } catch {}
+  }
+  let lastLoc = '';
+  const tracker = { interval: null, observer: null };
+  iframe._tcTracker = tracker;
+
+  function sync() {
+    let loc = '';
+    try { loc = iframe.contentWindow.location.href; } catch {}
+    if (!loc || loc === 'about:blank' || loc === lastLoc) return;
+    lastLoc = loc;
+    syncFrameLocation(tabId, iframe, loc);
+  }
+
+  // src 属性変化を監視（フルナビゲーションの補助）
+  try {
+    tracker.observer = new MutationObserver(() => {
+      const s = iframe.src;
+      if (s && s !== 'about:blank') sync();
+    });
+    tracker.observer.observe(iframe, { attributes: true, attributeFilter: ['src'] });
+  } catch {}
+
+  // contentWindow.location.href をポーリング（SPA内部ナビゲーション検知）
+  // 非アクティブタブは3秒おきに間引いてCPU負荷を抑える
+  let _pollTick = 0;
+  tracker.interval = setInterval(() => {
+    if (!document.body.contains(iframe)) {
+      try { clearInterval(tracker.interval); } catch {}
+      try { tracker.observer && tracker.observer.disconnect(); } catch {}
+      return;
+    }
+    if (document.hidden) return;
+    _pollTick++;
+    if (tabId !== activeTabId && (_pollTick % 3) !== 0) return;
+    sync();
+  }, 1000);
+}
+
+// トラッカー検知時のアドレスバー・タブ・履歴同期
+function syncFrameLocation(tabId, iframe, loc) {
+  try {
+    const decoded = decodeProxyUrl(loc);
+    const tab = tabs.find(t => t.id === tabId);
+    if (!tab) return;
+    // 同一URLなら更新不要（onFrameLoad と重複しないようガード）
+    if (tab.url === loc && tab.displayUrl === decoded) return;
+    tab.url = loc;
+    tab.displayUrl = decoded;
+    tab.isNew = false;
+    try {
+      const title = iframe.contentDocument?.title;
+      if (title) tab.title = title;
+      else if (decoded) tab.title = decoded;
+    } catch { if (decoded) tab.title = decoded; }
+    try {
+      const u = new URL(decoded);
+      tab.favicon = 'https://www.google.com/s2/favicons?domain=' + u.hostname + '&sz=32';
+    } catch {}
+    saveTabsToStorage();
+    renderTabs();
+    if (tabId === activeTabId) {
+      document.getElementById('address-input').value = decoded || loc;
+      updateNavButtons();
+      renderBookmarkBtn();
+    }
+    addHistoryEntry({ title: tab.title, url: decoded || loc, favicon: tab.favicon || '' });
+  } catch(e) {}
+}
+
+// ======= ニュータブHTML (Libreda V1) =======
+function buildNewTabHTML(tabId) {
+  const brandName = 'Libreda V1';
+  const brandIcon = '<img src="/worksheets/libreda-icon.svg" alt="Libreda V1" width="54" height="54" style="display:block;width:100%;height:100%;">';
+  return `
+  <div class="newtab-page" id="nt-${tabId}">
+    <div class="nt-logo">
+      <div class="nt-logo-icon">
+        ${brandIcon}
+      </div>
+      <span class="nt-logo-text">${brandName}</span>
+    </div>
+
+    <div class="nt-search-wrapper" id="nt-sw-${tabId}">
+      <div class="nt-search-input-row">
+        <button class="nt-engine-btn" id="nt-eb-${tabId}" onclick="ntToggleEngine(${tabId}, event)">
+          <span id="nt-ei-${tabId}"></span>
+        </button>
+        <form onsubmit="ntSearch(event, ${tabId})" style="width:100%">
+          <input type="text" class="nt-search-input" id="nt-si-${tabId}" placeholder="Search or type URL" autocomplete="off">
+        </form>
+        <button class="nt-search-submit" onclick="ntSearch(event, ${tabId})">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        </button>
+        <div class="nt-engine-menu" id="nt-em-${tabId}">
+          <div class="nt-engine-option" id="nt-eo-google-${tabId}" onclick="ntSetEngine('google', ${tabId})">
+            ${ENGINE_ICONS.google} Google <div class="nt-engine-dot"></div>
+          </div>
+          <div class="nt-engine-option" id="nt-eo-bing-${tabId}" onclick="ntSetEngine('bing', ${tabId})">
+            ${ENGINE_ICONS.bing} Bing <div class="nt-engine-dot"></div>
+          </div>
+          <div class="nt-engine-option" id="nt-eo-duckduckgo-${tabId}" onclick="ntSetEngine('duckduckgo', ${tabId})">
+            ${ENGINE_ICONS.duckduckgo} DuckDuckGo <div class="nt-engine-dot"></div>
+          </div>
+          <div class="nt-engine-option" id="nt-eo-yahoo-${tabId}" onclick="ntSetEngine('yahoo', ${tabId})">
+            ${ENGINE_ICONS.yahoo} Yahoo! Japan <div class="nt-engine-dot"></div>
+          </div>
+          <div class="nt-engine-option" id="nt-eo-brave-${tabId}" onclick="ntSetEngine('brave', ${tabId})">
+            ${ENGINE_ICONS.brave} Brave <div class="nt-engine-dot"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nt-shortcuts" data-nt-tab="${tabId}">
+      ${buildNtShortcutsHtml(tabId)}
+    </div>
+  </div>`;
+}
+
+const _NT_SC_EDIT_SVG = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>';
+const _NT_SC_ADD_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+
+function buildNtShortcutsHtml(tabId) {
+  if (!window.LIBREDA_SHORTCUTS) return '';
+  const list = LIBREDA_SHORTCUTS.load();
+  let html = list.map(sc => {
+    const safeUrl = escHtml(sc.url);
+    const jsUrl = sc.url.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    const jsId = String(sc.id).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    return `<div class="nt-shortcut-wrap">
+      <a class="nt-shortcut" href="#" onmouseenter="preconnectUrl('${jsUrl}')" onclick="ntGoTo('${jsUrl}', ${tabId}, event)">
+        <div class="nt-shortcut-icon">${LIBREDA_SHORTCUTS.iconHtml(sc)}</div>
+        <span class="nt-shortcut-label">${escHtml(sc.name)}</span>
+      </a>
+      <button type="button" class="nt-shortcut-edit-btn" onclick="openNtShortcutModal('${jsId}', event)" title="ショートカットを編集" aria-label="ショートカットを編集">${_NT_SC_EDIT_SVG}</button>
+    </div>`;
+  }).join('');
+  if (list.length < LIBREDA_SHORTCUTS.MAX_SHORTCUTS) {
+    html += `<div class="nt-shortcut-wrap">
+      <a class="nt-shortcut" href="#" onclick="openNtShortcutModal(null, event)">
+        <div class="nt-shortcut-icon nt-shortcut-icon--new">${_NT_SC_ADD_SVG}</div>
+        <span class="nt-shortcut-label">追加</span>
+      </a>
+    </div>`;
+  }
+  return html;
+}
+
+function refreshAllNtShortcuts() {
+  document.querySelectorAll('.nt-shortcuts[data-nt-tab]').forEach(el => {
+    const tid = Number(el.dataset.ntTab);
+    if (!Number.isNaN(tid)) el.innerHTML = buildNtShortcutsHtml(tid);
+  });
+}
+
+let _ntEditingScId = null;
+function openNtShortcutModal(id, ev) {
+  if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+  const modal = document.getElementById('nt-shortcut-modal');
+  if (!modal || !window.LIBREDA_SHORTCUTS) return;
+  const list = LIBREDA_SHORTCUTS.load();
+  const target = id ? list.find(s => s.id === id) : null;
+  _ntEditingScId = target ? target.id : null;
+  document.getElementById('nt-sc-title').textContent = target ? 'ショートカットを編集' : 'ショートカットを追加';
+  document.getElementById('nt-sc-name').value = target ? target.name : '';
+  document.getElementById('nt-sc-url').value = target ? target.url : '';
+  document.getElementById('nt-sc-err').textContent = '';
+  document.getElementById('nt-sc-del').style.display = target ? '' : 'none';
+  document.getElementById('nt-sc-reset-row').style.display = LIBREDA_SHORTCUTS.isCustomized() ? 'flex' : 'none';
+  modal.classList.add('open');
+  setTimeout(() => document.getElementById('nt-sc-name')?.focus(), 30);
+}
+
+function closeNtShortcutModal(ev) {
+  if (ev && ev.target !== ev.currentTarget) return;
+  document.getElementById('nt-shortcut-modal')?.classList.remove('open');
+}
+
+function saveNtShortcutModal(ev) {
+  if (ev) ev.preventDefault();
+  if (!window.LIBREDA_SHORTCUTS) return;
+  const nameEl = document.getElementById('nt-sc-name');
+  const urlEl = document.getElementById('nt-sc-url');
+  const errEl = document.getElementById('nt-sc-err');
+  const url = LIBREDA_SHORTCUTS.normalizeUrl(urlEl.value);
+  if (!url) {
+    errEl.textContent = '有効なURLを入力してください（例: https://example.com）';
+    urlEl.focus();
+    return;
+  }
+  let name = nameEl.value.trim();
+  if (!name) {
+    try { name = new URL(url).hostname.replace(/^www\./, ''); } catch { name = url; }
+  }
+  const list = LIBREDA_SHORTCUTS.load();
+  if (_ntEditingScId) {
+    const idx = list.findIndex(s => s.id === _ntEditingScId);
+    if (idx >= 0) list[idx] = { id: _ntEditingScId, name: name.slice(0, 24), url };
+  } else {
+    list.push({ id: 'sc-' + Date.now(), name: name.slice(0, 24), url });
+  }
+  LIBREDA_SHORTCUTS.save(list);
+  refreshAllNtShortcuts();
+  closeNtShortcutModal();
+}
+
+function deleteNtShortcutModal() {
+  if (!_ntEditingScId || !window.LIBREDA_SHORTCUTS) return;
+  const list = LIBREDA_SHORTCUTS.load().filter(s => s.id !== _ntEditingScId);
+  LIBREDA_SHORTCUTS.save(list);
+  refreshAllNtShortcuts();
+  closeNtShortcutModal();
+}
+
+function resetNtShortcutsModal() {
+  if (!window.LIBREDA_SHORTCUTS) return;
+  LIBREDA_SHORTCUTS.reset();
+  refreshAllNtShortcuts();
+  closeNtShortcutModal();
+}
+
+window.addEventListener('storage', (ev) => {
+  if (ev.key === 'libreda_shortcuts') refreshAllNtShortcuts();
+});
+
+function initNewTabEngine(tabId) {
+  ntApplyEngine(currentEngine, tabId, false);
+}
+
+function ntApplyEngine(e, tabId, save = true) {
+  currentEngine = e;
+  if (save) {
+    localStorage.setItem('searchengine', e);
+    if (typeof TC_ACCOUNT !== 'undefined') TC_ACCOUNT.saveEngine(e);
+  }
+  const icon = document.getElementById('nt-ei-' + tabId);
+  const inp  = document.getElementById('nt-si-' + tabId);
+  if (icon) icon.innerHTML = ENGINE_ICONS[e] || ENGINE_ICONS.google;
+  const ENGINE_LABELS = { duckduckgo: 'DuckDuckGo', google: 'Google', bing: 'Bing' };
+  if (inp)  inp.placeholder = `Search ${ENGINE_LABELS[e] || (e.charAt(0).toUpperCase()+e.slice(1))} or type URL`;
+  document.querySelectorAll(`[id^="nt-eo-"]`).forEach(el => {
+    if (el.id.endsWith('-' + tabId)) el.classList.remove('selected');
+  });
+  const opt = document.getElementById(`nt-eo-${e}-${tabId}`);
+  if (opt) opt.classList.add('selected');
+}
+
+function ntToggleEngine(tabId, e) {
+  e.stopPropagation();
+  document.getElementById('nt-em-' + tabId)?.classList.toggle('open');
+}
+
+function ntSetEngine(e, tabId) {
+  ntApplyEngine(e, tabId);
+  document.getElementById('nt-em-' + tabId)?.classList.remove('open');
+}
+
+function ntSearch(e, tabId) {
+  e.preventDefault();
+  const q = document.getElementById('nt-si-' + tabId)?.value.trim();
+  if (!q) return;
+  navigateTab(tabId, q);
+}
+
+function ntGoTo(url, tabId, e) {
+  e.preventDefault();
+  navigateTab(tabId, url);
+}
+
+// ======= ナビゲーション =======
+function navigateTab(tabId, query) {
+  let url = '';
+  try {
+    const u = new URL(query);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') u.protocol = 'https:';
+    url = u.toString();
+  } catch {
+    url = /^[a-z]+\.[a-z]{2,}$/i.test(query) ? 'https://' + query : ENGINES[currentEngine](query);
+  }
+
+  // どのサイトもアプリ内（ブラウザモード）のタブでプロキシ経由で開く。
+  // 新しいブラウザタブや about:blank のウィンドウは開かない。
+  ensureProxyReady()
+    .then(async () => {
+      const proxyUrl = await buildProxyUrl(url);
+      const tab = tabs.find(t => t.id === tabId);
+      if (!tab) return;
+      const content = document.querySelector(`.tab-content[data-id="${tabId}"]`);
+      if (!content) return;
+      // ニュータブページを置換してiframeに
+      content.innerHTML = '';
+      const iframe = document.createElement('iframe');
+      iframe.className = 'browser-frame';
+      iframe.src = proxyUrl;
+      iframe.id = 'frame-' + tabId;
+      // window.open によるポップアップ(X の OAuth ログイン等)を許可するための権限。
+      iframe.setAttribute('allow',
+        'accelerometer; autoplay; clipboard-read; clipboard-write; encrypted-media; ' +
+        'fullscreen; gyroscope; picture-in-picture; ' +
+        'publickey-credentials-get; screen-wake-lock');
+      iframe.setAttribute('referrerpolicy', 'same-origin');
+      iframe.onload = () => {
+        scheduleExtensions(iframe);
+        onFrameLoad(tabId, iframe);
+        attachFrameTracker(tabId, iframe);
+        applyTabMuteToFrame(tab);
+        attachLinkPrefetcher(iframe);
+        if (typeof applyUserscriptsToFrame === 'function') applyUserscriptsToFrame(iframe, tab);
+        if (tabId === activeTabId && typeof updateTranslateButtonState === 'function') updateTranslateButtonState();
+        if (window.DevTools) {
+          DevTools.watchFrame(tabId, iframe);
+          if (tabId === activeTabId) setTimeout(() => DevTools.refresh(), 100);
+        }
+      };
+      content.appendChild(iframe);
+      if (window.DevTools) DevTools.watchFrame(tabId, iframe);
+      tab.url = proxyUrl;
+      tab.displayUrl = url;
+      tab.isNew = false;
+      tab.loading = true;
+      tab.title = 'Loading...';
+      document.getElementById('address-input').value = url;
+      saveTabsToStorage();
+      renderTabs();
+      addLog(`ナビゲート: ${url.slice(0, 60)}`, 'info');
+      setLogStatus('active', 'Loading...');
+      if (tabId === activeTabId) tcProgressStart();
+    }).catch(err => console.error(err));
+}
+
+
+// プロキシ(Service Worker)を使える状態にする。エンジン別にSW登録→有効化まで待つ。
+// XR V1エンジンはbare-muxのトランスポートも設定する。広告ブロックのON/OFFもSWへ伝える。
+const _proxyReady = {};
+function ensureProxyReady() {
+  const prefix = enginePrefix();
+  if (_proxyReady[prefix]) return _proxyReady[prefix];
+  const p = (async () => {
+    if (prefix === '/xr1-service/') {
+      try {
+        const { BareMuxConnection } = await import('/baremux/index.mjs');
+        const conn = new BareMuxConnection('/xr1/mux-worker.js?v=16');
+        await conn.setTransport('/xr1/bare-transport.mjs?v=16', []);
+      } catch (e) { console.warn('[go] bare-mux init failed', e); }
+    }
+    const reg = await navigator.serviceWorker.register(engineSWUrl(), { scope: prefix });
+    const hadActive = !!reg.active;
+    await _waitForSWActive(reg);
+    if (hadActive) await _updateSW(reg);
+    if (reg.active && !navigator.serviceWorker.controller) {
+      await new Promise(r => setTimeout(r, 120));
+    }
+    try { syncAdblockToSW(); } catch (e) {}
+    try { syncSiteUaToSW(); } catch (e) {}
+    return reg;
+  })();
+  _proxyReady[prefix] = p;
+  p.catch(() => { delete _proxyReady[prefix]; });
+  return p;
+}
+
+// 登録済みの SW を最新にする。WebKit(iPad/iPhone)は register() の再呼び出しや
+// iframe 内のページ遷移では SW の更新を確認しないため、配信側で SW を直しても
+// 古い SW が動き続ける。明示的に更新を確認し、新しい SW が有効になるまで待つ。
+async function _updateSW(reg) {
+  try {
+    await Promise.race([reg.update(), new Promise(r => setTimeout(r, 4000))]);
+    const worker = reg.installing || reg.waiting;
+    if (!worker) return;
+    await new Promise(resolve => {
+      const check = () => {
+        if (worker.state === 'activated' || worker.state === 'redundant') resolve();
+      };
+      worker.addEventListener('statechange', check);
+      check();
+      setTimeout(resolve, 5000);
+    });
+  } catch (e) {}
+}
+
+// サービスワーカーが「有効(activated)」になるまで待つ。
+// 有効になる前にプロキシ iframe を作ると、その読み込みが SW に横取りされず
+// サーバーに届いて 404 になる（Cannot GET /xr1-service/...）。
+function _waitForSWActive(reg) {
+  return new Promise(resolve => {
+    if (!reg) return resolve();
+    if (reg.active) return resolve();
+    const worker = reg.installing || reg.waiting;
+    if (!worker) return resolve();
+    if (worker.state === 'activated') return resolve();
+    worker.addEventListener('statechange', () => {
+      if (worker.state === 'activated') resolve();
+    });
+    // 念のため（有効化に失敗しても操作を止めない）
+    setTimeout(resolve, 3000);
+  });
+}
+
+function onAddressKey(e) {
+  if (e.key === 'Enter' && !e.isComposing) {
+    e.preventDefault();
+    e.stopPropagation();
+    const q = e.target.value.trim();
+    if (!q || !activeTabId) return;
+    navigateTab(activeTabId, q);
+  }
+}
+
+function goBack() {
+  const iframe = document.getElementById('frame-' + activeTabId);
+  if (iframe) try { iframe.contentWindow.history.back(); } catch {}
+}
+function goForward() {
+  const iframe = document.getElementById('frame-' + activeTabId);
+  if (iframe) try { iframe.contentWindow.history.forward(); } catch {}
+}
+function reloadTab() {
+  const iframe = document.getElementById('frame-' + activeTabId);
+  if (iframe) {
+    const tab = tabs.find(t => t.id === activeTabId);
+    if (tab) { tab.loading = true; renderTabs(); }
+    tcProgressStart();
+    try { iframe.contentWindow.location.reload(); } catch { iframe.src = iframe.src; }
+  }
+}
+// 親ページ(index.html)に埋め込まれて表示されているか
+function isEmbedded() {
+  try { return window.parent && window.parent !== window; } catch { return true; }
+}
+function requestCloseBrowser() {
+  // オーバーレイ埋め込み時はページ遷移せず、親へ閉じる要求を送る
+  // （アドレスバーを .com のまま保つ）。
+  if (isEmbedded()) {
+    try { window.parent.postMessage({ type: 'tc-browser-close' }, location.origin); return true; } catch {}
+  }
+  return false;
+}
+function goHome() {
+  if (requestCloseBrowser()) return;
+  location.href = '../index.html';
+}
+function updateNavButtons() {
+  const tab = tabs.find(t => t.id === activeTabId);
+  const backBtn = document.getElementById('back-btn');
+  const forwardBtn = document.getElementById('forward-btn');
+  if (backBtn) backBtn.disabled = !tab || tab.isNew;
+  if (forwardBtn) forwardBtn.disabled = !tab || tab.isNew;
+}
+
+// ======= ブックマーク =======
+function getBookmarks() {
+  if (typeof TC_ACCOUNT !== 'undefined' && TC_ACCOUNT.currentUser()) {
+    // 同期的に返せないため、キャッシュを利用
+    return window._bmCache || [];
+  }
+  try { return JSON.parse(localStorage.getItem('tc_bookmarks') || '[]'); } catch { return []; }
+}
+async function _syncBookmarks() {
+  if (typeof TC_ACCOUNT !== 'undefined') {
+    window._bmCache = await TC_ACCOUNT.getBookmarks();
+    window._bmLoaded = true;
+  }
+}
+// ログイン中はブックマークをアカウント側から読み込んでキャッシュする。
+// 読み込み前に保存すると、既存のブックマークを上書きして消してしまうため、
+// 書き込みの前に必ず一度読み込みを済ませる。
+async function _ensureBookmarksLoaded() {
+  if (typeof TC_ACCOUNT === 'undefined') return;
+  if (window._bmLoaded) return;
+  if (TC_ACCOUNT.currentUser()) {
+    try { await _syncBookmarks(); } catch {}
+  }
+  window._bmLoaded = true;
+}
+function saveBookmarks(bms) {
+  if (typeof TC_ACCOUNT !== 'undefined') {
+    window._bmCache = bms;
+    TC_ACCOUNT.saveBookmarks(bms);
+  } else {
+    localStorage.setItem('tc_bookmarks', JSON.stringify(bms));
+  }
+}
+
+async function addBookmark() {
+  const tab = tabs.find(t => t.id === activeTabId);
+  if (!tab || tab.isNew) return;
+  await _ensureBookmarksLoaded();
+  const bms = getBookmarks();
+  const url = tab.displayUrl || tab.url || '';
+  if (!url) return;
+  if (bms.find(b => b.url === url)) {
+    renderBookmarkBtn();
+    return;
+  }
+  bms.push({ title: tab.title || url, url, favicon: tab.favicon || '' });
+  saveBookmarks(bms);
+  renderBookmarkBtn();
+  // 一覧を開いたまま登録したときは、その場で反映されるようにする
+  if (document.getElementById('bookmark-panel')?.classList.contains('open')) {
+    renderBookmarkList();
+  }
+}
+
+async function removeBookmark(url) {
+  await _ensureBookmarksLoaded();
+  const bms = getBookmarks().filter(b => b.url !== url);
+  saveBookmarks(bms);
+  renderBookmarkList();
+  renderBookmarkBtn();
+}
+
+function renderBookmarkBtn() {
+  const tab = tabs.find(t => t.id === activeTabId);
+  if (!tab || tab.isNew) return;
+  const bms = getBookmarks();
+  const url = tab.displayUrl || tab.url || '';
+  const btn = document.getElementById('add-bookmark-btn');
+  if (!btn) return;
+  const isBookmarked = bms.some(b => b.url === url);
+  btn.style.color = isBookmarked ? '#f0c040' : '';
+}
+
+async function toggleBookmarkPanel() {
+  const panel = document.getElementById('bookmark-panel');
+  if (!panel) return;
+  const willOpen = !panel.classList.contains('open');
+  closeAllPanels();
+  if (willOpen) {
+    panel.classList.add('open');
+    _syncMobileScrim();
+    renderBookmarkList();
+    // ログイン中で未読込のときだけ読み込み後に描き直す
+    if (typeof TC_ACCOUNT !== 'undefined' && !window._bmLoaded && TC_ACCOUNT.currentUser()) {
+      await _ensureBookmarksLoaded();
+      renderBookmarkList();
+    }
+  }
+}
+
+// 一覧は作り直すので、クリックは親要素でまとめて受ける（1回だけ登録）
+function _initBookmarkListEvents(list) {
+  if (!list || list._tcDelegated) return;
+  list._tcDelegated = true;
+  list.addEventListener('click', ev => {
+    const del = ev.target.closest('.bm-item-del');
+    if (del) {
+      ev.stopPropagation();
+      removeBookmark(del.dataset.url);
+      return;
+    }
+    const item = ev.target.closest('.bm-item');
+    if (item && item.dataset.url) openBookmark(item.dataset.url);
+  });
+}
+
+function renderBookmarkList() {
+  const bms = getBookmarks();
+  const list = document.getElementById('bookmark-list');
+  if (!list) return;
+  _initBookmarkListEvents(list);
+  const countEl = document.getElementById('bookmark-count');
+  if (countEl) countEl.textContent = bms.length;
+  if (bms.length === 0) {
+    list.innerHTML = '<div class="bm-empty">ブックマークがありません</div>';
+    return;
+  }
+  list.innerHTML = bms.map(b => {
+    const { host } = _histUrlParts(b.url);
+    const title = b.title || host || b.url;
+    return `
+    <div class="bm-item" data-url="${escHtml(b.url)}">
+      <span class="bm-favicon">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+        ${b.favicon ? `<img src="${escHtml(b.favicon)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}
+      </span>
+      <div class="bm-item-info">
+        <div class="bm-item-title">${escHtml(title)}</div>
+        <div class="bm-item-host">${escHtml(host)}</div>
+      </div>
+      <button class="bm-item-del" data-url="${escHtml(b.url)}" title="このブックマークを削除" aria-label="このブックマークを削除"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div>`;
+  }).join('');
+}
+
+function openBookmark(url) {
+  closeAllPanels();
+  if (activeTabId) {
+    navigateTab(activeTabId, url);
+  } else {
+    const id = createTab(null, true);
+    setTimeout(() => navigateTab(id, url), 50);
+  }
+}
+
+// ======= 履歴 =======
+const HISTORY_MAX = 500;
+
+function getHistory() {
+  if (typeof TC_ACCOUNT !== 'undefined') return window._histCache || [];
+  try { return JSON.parse(localStorage.getItem('tc_history') || '[]'); } catch { return []; }
+}
+async function _syncHistory() {
+  if (typeof TC_ACCOUNT !== 'undefined') {
+    window._histCache = await TC_ACCOUNT.getHistory();
+    // ログイン中のみ、外部ページから localStorage に書かれた未同期エントリをマージ
+    if (!TC_ACCOUNT.currentUser()) return;
+    try {
+      const local = JSON.parse(localStorage.getItem('tc_history') || '[]');
+      if (local.length > 0) {
+        const merged = [...local, ...(window._histCache || [])];
+        const seen = new Set();
+        window._histCache = merged
+          .filter(h => { const k = h.time + '|' + h.url; if (seen.has(k)) return false; seen.add(k); return true; })
+          .sort((a, b) => b.time - a.time)
+          .slice(0, HISTORY_MAX);
+        localStorage.removeItem('tc_history');
+        TC_ACCOUNT.saveHistory(window._histCache);
+      }
+    } catch {}
+  }
+}
+function saveHistory(hist) {
+  if (typeof TC_ACCOUNT !== 'undefined') {
+    window._histCache = hist;
+    TC_ACCOUNT.saveHistory(hist);
+  } else {
+    localStorage.setItem('tc_history', JSON.stringify(hist));
+  }
+}
+
+function addHistoryEntry({ title, url, favicon }) {
+  if (!url) return;
+  let hist = getHistory();
+  // 同じURLでも毎回の訪問を記録（Chrome/Edgeと同じ挙動）
+  // ただし直前の項目と完全に同じURL・かつ5秒以内のリロード等は除外
+  const last = hist[0];
+  if (last && last.url === url && (Date.now() - last.time) < 5000) {
+    // 読み込み中はタイトルがURLのままのことがある。後からタイトルが取れたら更新する
+    if (title && title !== url && last.title !== title) {
+      last.title = title;
+      if (favicon && !last.favicon) last.favicon = favicon;
+      saveHistory(hist);
+    }
+    return;
+  }
+  hist.unshift({ title: title || url, url, favicon: favicon || '', time: Date.now() });
+  if (hist.length > HISTORY_MAX) hist = hist.slice(0, HISTORY_MAX);
+  saveHistory(hist);
+}
+
+function clearHistory() {
+  if (!confirm('すべての履歴を削除しますか？')) return;
+  window._histCache = [];
+  if (typeof TC_ACCOUNT !== 'undefined') {
+    TC_ACCOUNT.saveHistory([]);
+  } else {
+    localStorage.removeItem('tc_history');
+  }
+  renderHistoryList();
+}
+
+function toggleHistoryPanel() {
+  const panel = document.getElementById('history-panel');
+  if (!panel) return;
+  const willOpen = !panel.classList.contains('open');
+  closeAllPanels();
+  if (willOpen) {
+    const hs = document.getElementById('history-search');
+    if (hs) hs.value = '';
+    panel.classList.add('open');
+    _syncMobileScrim();
+    renderHistoryList();
+  }
+}
+
+// 履歴が多いと一度に全件DOM化して重くなるため、検索は間引き・描画は分割して行う
+const HIST_CHUNK = 60;
+let _histRender = { items: [], idx: 0, lastLabel: '', counts: {} };
+let _histSearchTimer = null;
+const _histDayLabelCache = new Map();
+
+function scheduleHistoryRender() {
+  clearTimeout(_histSearchTimer);
+  _histSearchTimer = setTimeout(() => renderHistoryList(), 120);
+}
+
+function _histDayLabel(ts) {
+  const d = new Date(ts);
+  const key = d.getFullYear() * 10000 + d.getMonth() * 100 + d.getDate();
+  const now = new Date();
+  const todayKey = now.getFullYear() * 10000 + now.getMonth() * 100 + now.getDate();
+  if (key === todayKey) return '今日';
+  const y = new Date(now - 86400000);
+  if (key === y.getFullYear() * 10000 + y.getMonth() * 100 + y.getDate()) return '昨日';
+  let label = _histDayLabelCache.get(key);
+  if (!label) {
+    label = d.toLocaleDateString('ja-JP', { year: 'numeric', month: 'long', day: 'numeric' });
+    _histDayLabelCache.set(key, label);
+  }
+  return label;
+}
+
+const _HIST_GLOBE_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>';
+const _HIST_DEL_SVG = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+
+function _histItemHtml(h) {
+  const { host, path } = _histUrlParts(h.url);
+  const title = h.title || host || h.url || '';
+  return '<div class="hist-item" data-url="' + escHtml(h.url) + '" title="' + escHtml(title) + '&#10;' + escHtml(h.url) + '">' +
+    '<span class="hist-favicon">' + _HIST_GLOBE_SVG +
+    (h.favicon ? '<img src="' + escHtml(h.favicon) + '" alt="" loading="lazy" decoding="async" onerror="this.remove()">' : '') +
+    '</span><div class="hist-item-info"><div class="hist-item-title">' + escHtml(title) + '</div>' +
+    '<div class="hist-item-meta"><span class="hist-item-host">' + escHtml(host) + '</span>' +
+    '<span class="hist-item-path">' + escHtml(path) + '</span></div></div>' +
+    '<span class="hist-item-time">' + formatTime(h.time) + '</span>' +
+    '<button class="hist-item-del" data-time="' + h.time + '" title="この履歴を削除" aria-label="この履歴を削除">' + _HIST_DEL_SVG + '</button></div>';
+}
+
+function _appendHistoryChunk(list, count) {
+  const st = _histRender;
+  const end = Math.min(st.items.length, st.idx + count);
+  let html = '';
+  for (let i = st.idx; i < end; i++) {
+    const h = st.items[i];
+    const label = h._label;
+    if (label !== st.lastLabel) {
+      st.lastLabel = label;
+      html += '<div class="hist-group-label">' + escHtml(label) + '<span class="n">' + st.counts[label] + '</span></div>';
+    }
+    html += _histItemHtml(h);
+  }
+  st.idx = end;
+  if (html) list.insertAdjacentHTML('beforeend', html);
+}
+
+function _maybeLoadMoreHistory(list) {
+  if (_histRender.idx >= _histRender.items.length) return;
+  if (list.scrollTop + list.clientHeight >= list.scrollHeight - 400) {
+    _appendHistoryChunk(list, HIST_CHUNK);
+  }
+}
+
+function renderHistoryList(keepCount) {
+  const hist = getHistory();
+  const query = (document.getElementById('history-search')?.value || '').trim().toLowerCase();
+  const list = document.getElementById('history-list');
+  if (!list) return;
+  _initHistoryListEvents(list);
+  const prevScroll = keepCount ? list.scrollTop : 0;
+
+  // 検索を消すボタンは、入力があるときだけ出す
+  const clearBtn = document.getElementById('history-search-clear');
+  if (clearBtn) clearBtn.style.display = query ? 'flex' : 'none';
+
+  const filtered = query
+    ? hist.filter(h => (h.title || '').toLowerCase().includes(query) || (h.url || '').toLowerCase().includes(query))
+    : hist;
+
+  // 見出しの件数バッジ
+  const countEl = document.getElementById('history-count');
+  if (countEl) {
+    countEl.textContent = filtered.length;
+    countEl.title = query ? `検索結果 ${filtered.length}件（全${hist.length}件）` : `全${hist.length}件`;
+  }
+
+  if (filtered.length === 0) {
+    _histRender = { items: [], idx: 0, lastLabel: '', counts: {} };
+    list.innerHTML = '<div class="hist-empty">' +
+      (query ? '一致する履歴がありません' : '履歴がありません') + '</div>';
+    return;
+  }
+
+  // 日付ラベルと件数だけ先に計算し、DOMは見える分から少しずつ作る
+  const counts = {};
+  const items = filtered.map(h => {
+    const label = _histDayLabel(h.time);
+    counts[label] = (counts[label] || 0) + 1;
+    return Object.assign({ _label: label }, h);
+  });
+  const want = keepCount ? Math.max(HIST_CHUNK, _histRender.idx) : HIST_CHUNK;
+  _histRender = { items, idx: 0, lastLabel: '', counts };
+  list.innerHTML = '';
+  _appendHistoryChunk(list, want);
+  if (prevScroll) list.scrollTop = prevScroll;
+}
+
+// URLを「サイト名」と「パス」に分ける（履歴一覧で読みやすくするため）
+function _histUrlParts(url) {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^www\./, '');
+    const path = (u.pathname === '/' ? '' : u.pathname) + (u.search || '') + (u.hash || '');
+    return { host, path };
+  } catch {
+    return { host: String(url || ''), path: '' };
+  }
+}
+
+// 一覧は毎回作り直すので、クリックは親要素でまとめて受ける（1回だけ登録）
+function _initHistoryListEvents(list) {
+  if (!list || list._tcDelegated) return;
+  list._tcDelegated = true;
+  let _ticking = false;
+  list.addEventListener('scroll', () => {
+    if (_ticking) return;
+    _ticking = true;
+    requestAnimationFrame(() => { _ticking = false; _maybeLoadMoreHistory(list); });
+  }, { passive: true });
+  list.addEventListener('click', ev => {
+    const del = ev.target.closest('.hist-item-del');
+    if (del) {
+      ev.stopPropagation();
+      removeHistoryItem(del.dataset.time);
+      return;
+    }
+    const item = ev.target.closest('.hist-item');
+    if (item && item.dataset.url) openHistoryItem(item.dataset.url);
+  });
+}
+
+function clearHistorySearch() {
+  const input = document.getElementById('history-search');
+  if (input) { input.value = ''; input.focus(); }
+  renderHistoryList();
+}
+
+function openHistoryItem(url) {
+  closeAllPanels();
+  if (activeTabId) navigateTab(activeTabId, url);
+  else { const id = createTab(null, true); setTimeout(() => navigateTab(id, url), 50); }
+}
+
+function removeHistoryItem(time) {
+  const hist = getHistory().filter(h => String(h.time) !== String(time));
+  saveHistory(hist);
+  renderHistoryList(true);
+}
+
+function isSameDay(a, b) {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+}
+function formatTime(ts) {
+  const d = new Date(ts);
+  const h = d.getHours();
+  const m = d.getMinutes();
+  return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
+}
+
+// ======= 永続化 =======
+let _lastCookieSave = 0;
+let _saveTabsTimer = null;
+function _flushTabsToStorage() {
+  clearTimeout(_saveTabsTimer);
+  _saveTabsTimer = null;
+  const data = tabs.map(t => ({ id: t.id, title: t.title, url: t.url, displayUrl: t.displayUrl, favicon: t.favicon, isNew: t.isNew, groupId: t.groupId || 'default', chromeGroupId: t.chromeGroupId || null }));
+  try {
+    localStorage.setItem('tc_tabs', JSON.stringify(data));
+    localStorage.setItem('tc_tabCounter', tabCounter);
+    if (activeTabId != null) localStorage.setItem('tc_activeTab', activeTabId);
+    if (typeof TC_ACCOUNT !== 'undefined') {
+      TC_ACCOUNT.saveTabs(data, tabCounter, activeTabId);
+      // Cookieの全件読み出しは重いので、保存は5秒に1回までに間引く
+      if (TC_ACCOUNT.currentUser() && Date.now() - _lastCookieSave > 5000) {
+        _lastCookieSave = Date.now();
+        TC_ACCOUNT.saveCookies();
+      }
+    }
+  } catch {}
+}
+function saveTabsToStorage(immediate) {
+  if (immediate) { _flushTabsToStorage(); return; }
+  clearTimeout(_saveTabsTimer);
+  _saveTabsTimer = setTimeout(_flushTabsToStorage, 250);
+}
+window.addEventListener('pagehide', () => { if (_saveTabsTimer) _flushTabsToStorage(); });
+
+let _restoredActiveId = null;
+async function loadTabsFromStorage() {
+  try {
+    let saved = [], counter = 0, activeId = null;
+    if (typeof TC_ACCOUNT !== 'undefined') {
+      const d = await TC_ACCOUNT.getTabs();
+      saved = d.tabs || []; counter = d.counter || 0; activeId = d.activeId;
+      // 同時にブックマーク・履歴もキャッシュ
+      await _syncBookmarks();
+      await _syncHistory();
+    } else {
+      saved = JSON.parse(localStorage.getItem('tc_tabs') || '[]');
+      counter = parseInt(localStorage.getItem('tc_tabCounter') || '0');
+      const a = localStorage.getItem('tc_activeTab'); activeId = a == null ? null : parseInt(a);
+    }
+    if (!Array.isArray(saved)) saved = [];
+    tabCounter = counter;
+    _restoredActiveId = activeId;
+    for (const t of saved) {
+      if (!t || typeof t.id !== 'number') continue;
+      tabCounter = Math.max(tabCounter, t.id);
+      if (!t.isNew) {
+        // 保存時のエンジン/オリジンに依存しないよう、元のURLから現在のエンジンの符号で張り直す
+        let display = t.displayUrl;
+        if (!display || !/^https?:\/\//i.test(display)) display = decodeProxyUrl(t.url);
+        if (/^https?:\/\/[!-~]+$/i.test(display || '')) {
+          t.displayUrl = display;
+          try { t.url = await buildProxyUrl(display); } catch {}
+        } else {
+          // 壊れた保存URLはニュータブとして復元（エラーページを出さない）
+          t.url = null; t.isNew = true; t.displayUrl = '';
+        }
+      }
+      t.groupId = (t.groupId && tabGroups.some(g => g.id === t.groupId)) ? t.groupId : 'default';
+      t.chromeGroupId = (t.chromeGroupId && chromeGroups.some(g => g.id === t.chromeGroupId)) ? t.chromeGroupId : null;
+      t.muted = false;
+      t.audible = false;
+      t.lazy = true; // 表示するときにiframeを作る
+      tabs.push(t);
+    }
+    renderTabs();
+  } catch {}
+}
+
+// ======= プロキシエンジン（XR V1 専用） =======
+function enginePrefix() {
+  return '/xr1-service/';
+}
+function engineSWUrl() {
+  return '/xr1/sw.js';
+}
+let _xr1Promise = null;
+function _xr1() {
+  if (window.XR1) return Promise.resolve(window.XR1);
+  if (!_xr1Promise) {
+    _xr1Promise = new Promise(resolve => {
+      const s = document.createElement('script');
+      s.src = '/xr1/xr.bundle.js';
+      s.onload = () => {
+        const uv = window.Ultraviolet || (s.contentWindow && s.contentWindow.Ultraviolet) || null;
+        if (uv && uv.codec && uv.codec.base64) {
+          window.XR1 = uv;
+        }
+        try { delete window.Ultraviolet; } catch (e) {}
+        resolve(window.XR1 || null);
+      };
+      s.onerror = () => resolve(null);
+      document.head.appendChild(s);
+    });
+  }
+  return _xr1Promise;
+}
+function _xr1Ready() {
+  return _xr1();
+}
+function encodeForEngine(url) {
+  try {
+    if (window.XR1 && window.XR1.codec && window.XR1.codec.base64) {
+      return window.XR1.codec.base64.encode(url);
+    }
+  } catch (e) {}
+  return encodeURIComponent(btoa(unescape(encodeURIComponent(url))));
+}
+async function buildProxyUrl(url) {
+  let xr1 = null;
+  try { xr1 = await _xr1(); } catch (e) { xr1 = null; }
+  const bIr = xr1 && xr1.codec && xr1.codec.base64;
+  if (bIr && typeof bIr.encode === 'function' && typeof bIr.decode === 'function') {
+    const enc = bIr.encode(url);
+    if (typeof enc === 'string' && enc && bIr.decode(enc) === url) {
+      return '/xr1-service/' + enc;
+    }
+  }
+  return '/xr1-service/' + encodeForEngine(url);
+}
+
+// ======= ポップアップパネル排他制御 & スクリム同期 =======
+function _syncMobileScrim() {
+  const scrim = document.getElementById('mobile-panel-scrim');
+  if (!scrim) return;
+  const anyOpen = [
+    '#bookmark-panel',
+    '#history-panel',
+    '#more-options-panel',
+    '#ext-panel',
+    '#cookie-panel',
+    '#site-panel',
+    '#translate-panel',
+    '#userscript-panel',
+  ].some(sel => document.querySelector(sel)?.classList.contains('open')) ||
+    (document.getElementById('go-account-menu')?.style.display === 'block');
+  scrim.classList.toggle('open', anyOpen);
+}
+
+function closeAllPanels() {
+  ['#bookmark-panel', '#history-panel', '#more-options-panel', '#ext-panel', '#cookie-panel', '#site-panel', '#translate-panel', '#userscript-panel'].forEach(sel => {
+    document.querySelector(sel)?.classList.remove('open');
+  });
+  closeChromeGroupEditor();
+  closeTabCtxMenu();
+  const acct = document.getElementById('go-account-menu');
+  if (acct) acct.style.display = 'none';
+  _syncMobileScrim();
+}
+
+function openSinglePanel(kind) {
+  closeAllPanels();
+  if (kind === 'bookmark') {
+    toggleBookmarkPanel();
+  } else if (kind === 'history') {
+    toggleHistoryPanel();
+  } else if (kind === 'cookie') {
+    toggleCookiePanel();
+  } else if (kind === 'account') {
+    toggleGoAccountMenu();
+  } else if (kind === 'translate') {
+    toggleTranslatePanel();
+  } else if (kind === 'userscript') {
+    openUserscriptPanel();
+  }
+}
+window.closeAllPanels = closeAllPanels;
+window.openSinglePanel = openSinglePanel;
+
+// ======= その他メニュー =======
+function toggleMoreOptions() {
+  const panel = document.getElementById('more-options-panel');
+  if (!panel) return;
+  const willOpen = !panel.classList.contains('open');
+  closeAllPanels();
+  if (willOpen) {
+    panel.classList.add('open');
+    _syncMobileScrim();
+  }
+}
+
+// ======= 拡張機能パネル（拡張機能ボタンで開閉） =======
+// パネルは拡張機能ボタンの真下に開く（ボタンの位置から毎回計算・下に入りきらない場合は真上）
+function toggleExtPanel() {
+  const panel = document.getElementById('ext-panel');
+  if (!panel) return;
+  const willOpen = !panel.classList.contains('open');
+  closeAllPanels();
+  if (willOpen) {
+    panel.classList.add('open');
+    if (typeof updateTabSleepUi === 'function') updateTabSleepUi();
+    if (typeof updateUserscriptCountUi === 'function') updateUserscriptCountUi();
+    positionExtPanel();
+    _syncMobileScrim();
+  }
+}
+function positionExtPanel() {
+  const panel = document.getElementById('ext-panel');
+  const btn = document.getElementById('ext-btn');
+  if (!panel || !btn) return;
+  const r = btn.getBoundingClientRect();
+  const w = panel.offsetWidth || 260;
+  let left = r.left + r.width / 2 - w / 2;
+  left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
+  panel.style.left = left + 'px';
+  // 基本はボタンの真下に4pxの隙間で開く（ボタンの実位置基準）
+  // 下に入りきらない場合は従来どおり真上に開く
+  const h = panel.offsetHeight || 160;
+  if (r.bottom + 4 + h + 8 <= window.innerHeight) {
+    panel.style.top = (r.bottom + 4) + 'px';
+    panel.style.bottom = 'auto';
+  } else {
+    panel.style.top = 'auto';
+    panel.style.bottom = (window.innerHeight - r.top + 4) + 'px';
+  }
+}
+window.addEventListener('resize', () => {
+  const panel = document.getElementById('ext-panel');
+  if (panel && panel.classList.contains('open')) positionExtPanel();
+});
+window.toggleExtPanel = toggleExtPanel;
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ======= 開発者ツール（Console / Elements）は devtools.js に統合 =======
+// ここには互換用の小さなヘルパーだけ残す。
+function _escHtml(text) {
+  const d = document.createElement('div');
+  d.textContent = String(text);
+  return d.innerHTML;
+}
+
+// ======= UI非表示 =======
+// body.ui-hidden クラスを「唯一の真実の源」にする。
+// バーの表示/非表示も #content-area の余白もすべてこのクラスだけで制御し、
+// インライン style.display とクラスの二重管理による当たり判定のズレを防ぐ。
+function hideUI() {
+  document.body.classList.add('ui-hidden');
+  document.getElementById('show-ui-btn').classList.add('visible');
+}
+function showUI() {
+  document.body.classList.remove('ui-hidden');
+  document.getElementById('show-ui-btn').classList.remove('visible');
+}
+
+// ======= フルスクリーン =======
+function toggleFullscreen() {
+  if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen().catch(() => {});
+  } else {
+    document.exitFullscreen().catch(() => {});
+  }
+}
+
+// ======= ズーム =======
+let _zoomLevel = 100;
+function applyZoom() {
+  document.querySelectorAll('.browser-frame').forEach(f => {
+    f.style.transformOrigin = 'top left';
+    if (_zoomLevel === 100) {
+      f.style.transform = '';
+      f.style.width = '100%';
+      f.style.height = '100%';
+    } else {
+      const scale = _zoomLevel / 100;
+      f.style.transform = `scale(${scale})`;
+      f.style.width = `${(100 / scale).toFixed(2)}%`;
+      f.style.height = `${(100 / scale).toFixed(2)}%`;
+    }
+  });
+  document.getElementById('zoom-level-display').textContent = _zoomLevel + '%';
+}
+function adjustZoom(delta) {
+  _zoomLevel = Math.max(25, Math.min(300, _zoomLevel + delta));
+  applyZoom();
+  addLog(`ズーム: ${_zoomLevel}%`, 'info');
+}
+function resetZoom() {
+  _zoomLevel = 100;
+  applyZoom();
+  addLog('ズームをリセット', 'info');
+}
+function toggleZoomPopup() {
+  document.getElementById('zoom-popup').classList.toggle('open');
+}
+
+// ======= ズームポップアップ外クリックで閉じる =======
+// （ログシステムは devtools.js に移行）
+window.addEventListener('DOMContentLoaded', () => {
+  document.addEventListener('click', e => {
+    const zp = document.getElementById('zoom-popup');
+    if (zp && !zp.contains(e.target)) zp.classList.remove('open');
+  });
+});
+
+// ======= テーマ管理（ダーク / ホワイト / システム同期 / カスタム）=======
+const GO_THEME_KEY = 'go_theme';
+
+function _applyTheme(mode) {
+  if (window.TC_PREFS && typeof window.TC_PREFS.applyTheme === 'function') {
+    window.TC_PREFS.applyTheme(mode);
+    return;
+  }
+  let resolved = mode;
+  if (mode === 'system') {
+    resolved = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  document.documentElement.setAttribute('data-theme', resolved);
+}
+
+function setGoTheme(mode) {
+  localStorage.setItem(GO_THEME_KEY, mode);
+  _applyTheme(mode);
+}
+
+function getGoTheme() {
+  return localStorage.getItem(GO_THEME_KEY) || 'dark';
+}
+
+// システムテーマ変更を監視
+try {
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    if (getGoTheme() === 'system') _applyTheme('system');
+  });
+} catch {}
+
+// ======= タブ偽装（クローク）起動時適用 =======
+function applyGoCloak() {
+  if (window.TC_PREFS && typeof window.TC_PREFS.applyCloak === 'function') {
+    window.TC_PREFS.applyCloak();
+  }
+}
+
+// ======= go.html アカウントUI =======
+function renderGoAccountUI() {
+  if (typeof TC_ACCOUNT === 'undefined') return;
+  const user = TC_ACCOUNT.currentAccount();
+  const btn    = document.getElementById('go-account-btn');
+  const avatar = document.getElementById('go-account-avatar');
+  const ddName = document.getElementById('go-dd-name');
+  const ddRole = document.getElementById('go-dd-role');
+  const loggedIn  = document.getElementById('go-dd-loggedin');
+  const loggedOut = document.getElementById('go-dd-loggedout');
+  if (!btn) return;
+
+  if (user) {
+    if (user.icon) {
+      avatar.innerHTML = `<img src="${user.icon}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`;
+      btn.style.background = 'transparent';
+    } else {
+      avatar.textContent = user.username.slice(0,2).toUpperCase();
+      btn.style.background = 'linear-gradient(135deg,#5b8fff,#a55bff)';
+    }
+    ddName.textContent = user.username;
+    ddRole.textContent = 'ログイン中';
+    if (loggedIn)  loggedIn.style.display  = 'block';
+    if (loggedOut) loggedOut.style.display = 'none';
+  } else {
+    avatar.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`;
+    btn.style.background = 'var(--surface2)';
+    ddName.textContent = 'ゲスト';
+    ddRole.textContent = 'ログインしていません';
+    if (loggedIn)  loggedIn.style.display  = 'none';
+    if (loggedOut) loggedOut.style.display = 'block';
+  }
+}
+
+function toggleGoAccountMenu() {
+  const menu = document.getElementById('go-account-menu');
+  if (!menu) return;
+  const willOpen = menu.style.display !== 'block';
+  closeAllPanels();
+  if (willOpen) {
+    renderGoAccountUI();
+    menu.style.display = 'block';
+    _syncMobileScrim();
+  }
+}
+
+function doGoLogout() {
+  if (typeof TC_ACCOUNT !== 'undefined') TC_ACCOUNT.logout();
+  document.getElementById('go-account-menu').style.display = 'none';
+  renderGoAccountUI();
+}
+
+function goToHome() {
+  if (requestCloseBrowser()) return;
+  location.href = '../index.html';
+}
+
+// go-account-menu 外クリックで閉じる
+document.addEventListener('click', e => {
+  const menu = document.getElementById('go-account-menu');
+  const btn  = document.getElementById('go-account-btn');
+  if (menu && btn && !menu.contains(e.target) && !btn.contains(e.target)) {
+    menu.style.display = 'none';
+  }
+});
+// ======= 拡張機能: 広告ブロック（β / v2.2.0） =======
+// ON/OFFは下段ナビの拡張機能ボタン（パズル）→ 拡張機能一覧パネルで行う。
+// 仕組み: iframe 内に広告を隠すCSS（クラス/ID根拠）を注入しつつ、URL根拠の
+// 判定はJS側で行う。プロキシ(/xr1-service/)はURLをエンコードしてsrc/hrefに書き込むため、
+// CSSの属性セレクタ [src*="ドメイン"] では一切一致しない（v2.2.0で根本修正）。
+// 動的に注入される広告も MutationObserver で監視して非表示にする。
+const ADBLOCK_KEY = 'ext_adblock';
+// ルール本体は adblock-rules.js（SWと共有）。ここでは参照するだけ。
+const AD_CSS_SELECTOR = (window.TC_AD_RULES && window.TC_AD_RULES.cssSelector) || 'ins.adsbygoogle';
+function adblockEnabled() { return localStorage.getItem(ADBLOCK_KEY) !== 'false'; }
+
+// 属性値を復号して広告かどうか判定する（共通ルール TC_AD_RULES を使用）
+function _adIsAdUrl(u, cfg) {
+  if (!u) return false;
+  const R = window.TC_AD_RULES;
+  if (!R) return false;
+  let dec = null;
+  try {
+    const prefix = (cfg && cfg.prefix) || '/xr1-service/';
+    let v = String(u);
+    const i = v.indexOf(prefix);
+    if (cfg && cfg.decodeUrl && i >= 0) {
+      let rest = v.slice(i + prefix.length).split('#')[0];
+      dec = String(cfg.decodeUrl(rest) || '');
+    }
+  } catch (e) {}
+  if (dec && R.urlBlocked(dec)) return true;
+  // プロキシ化されていない生のURL（data-src、プロトコル相対 // など）
+  const raw = String(u);
+  if (/^https?:\/\//i.test(raw) && R.urlBlocked(raw)) return true;
+  if (raw.indexOf('//') === 0 && R.urlBlocked('https:' + raw)) return true;
+  return false;
+}
+
+// doc 内の要素を走査して URL根拠で広告と判断した要素をインライン非表示にする。
+// 非表示にした要素はスタイルタグに記録し、トグルOFFで復元できるようにする。
+function _adScanDoc(doc, st) {
+  const hidden = st.__hidden;
+  // フレーム側に __uv$config があればそちらを優先（v3エンジンのフレームでは復号方式が異なる）
+  const cfg = (doc.defaultView && doc.defaultView.__uv$config) ||
+    (typeof __uv$config !== 'undefined' ? __uv$config : null);
+  const els = doc.querySelectorAll('iframe,img,embed,object,video,source,script,link,a');
+  for (let i = 0; i < els.length; i++) {
+    const el = els[i];
+    if (el.__tcAdHidden) continue;
+    let hit = false;
+    const attrs = ['src', 'href', 'data-src', 'data-href', 'data-url'];
+    for (let j = 0; j < attrs.length; j++) {
+      const v = el.getAttribute(attrs[j]);
+      if (v && _adIsAdUrl(v, cfg)) { hit = true; break; }
+    }
+    if (!hit) continue;
+    hidden.push({ el: el, prev: (el.style && el.style.display) || '' });
+    el.__tcAdHidden = true;
+    try { el.style.setProperty('display', 'none', 'important'); } catch (e) {}
+  }
+}
+
+// トグルOFF: 非表示にした要素を復元し、監視を停止してスタイルタグを外す
+function _adTeardown(frame) {
+  try {
+    const doc = frame.contentDocument;
+    if (!doc) return;
+    const swSt = doc.getElementById('tc-adblock-sw');
+    if (swSt) swSt.remove();
+    const st = doc.getElementById('tc-adblock-style');
+    if (!st) return;
+    (st.__hidden || []).forEach(h => {
+      try { h.el.style.display = h.prev; } catch (e) {}
+      try { delete h.el.__tcAdHidden; } catch (e) {}
+    });
+    st.__hidden = [];
+    if (st.__observer) { try { st.__observer.disconnect(); } catch (e) {} }
+    st.__observer = null;
+    st.remove();
+  } catch (e) {}
+}
+
+// YouTube のページでは非表示処理をしない。プレーヤー本体(#movie_player)に付く
+// "ad-created" クラスが [class*=" ad-"] に一致し、映像欄ごと display:none になる
+// （音だけ再生され、OS側の全画面でしか映像が見えない）。
+const AD_SKIP_HOST_RE = /(^|\.)(youtube\.com|youtube-nocookie\.com|youtu\.be)$/i;
+function _adSkipDoc(doc) {
+  try {
+    const host = new URL(decodeProxyUrl(doc.location.href)).hostname;
+    if (AD_SKIP_HOST_RE.test(host)) return true;
+    if (!isAdblockEnabledForHost(host)) return true;
+    return false;
+  } catch (e) { return false; }
+}
+
+function applyAdblock(frame) {
+  if (!frame || !adblockEnabled()) return;
+  try {
+    const doc = frame.contentDocument;
+    if (!doc || !doc.body) return;
+    if (_adSkipDoc(doc)) { _adTeardown(frame); return; }
+    let st = doc.getElementById('tc-adblock-style');
+    if (!st) {
+      st = doc.createElement('style');
+      st.id = 'tc-adblock-style';
+      st.__hidden = [];
+      // クラス/ID根拠の広告は従来どおりCSSで非表示（残り続けるため
+      // 後から注入される広告も自動で隠れる。URL根拠は下のJS判定が担当）
+      st.textContent = AD_CSS_SELECTOR +
+        '{display:none!important;visibility:hidden!important;height:0!important;width:0!important;}';
+      (doc.head || doc.documentElement).appendChild(st);
+      // 動的に注入される広告を追跡（変化を400msに間引いて走査）
+      try {
+        const MO = (doc.defaultView && doc.defaultView.MutationObserver) ||
+          (typeof window !== 'undefined' ? window.MutationObserver : null);
+        if (MO) {
+          let timer = 0;
+          const obs = new MO(() => {
+            if (timer) return;
+            timer = setTimeout(() => {
+              timer = 0;
+              try { _adScanDoc(doc, st); } catch (e) {}
+            }, 400);
+          });
+          obs.observe(doc.documentElement || doc, { childList: true, subtree: true, attributes: true });
+          st.__observer = obs;
+        }
+      } catch (e) {}
+    }
+    // URL根拠の初回スキャン
+    _adScanDoc(doc, st);
+  } catch (e) { /* クロスオリジン等はβでは無視 */ }
+}
+
+// ON/OFF およびサイト別許可リストをプロキシのService Workerへ伝える
+function syncAdblockToSW() {
+  const msg = { type: 'tc-adblock', enabled: adblockEnabled(), disabledHosts: getAdblockDisabledHosts() };
+  if (!navigator.serviceWorker) return;
+  navigator.serviceWorker.getRegistrations().then(regs => {
+    regs.forEach(r => {
+      [r.active, r.waiting, r.installing].forEach(w => {
+        if (w) { try { w.postMessage(msg); } catch (e) {} }
+      });
+    });
+  }).catch(() => {});
+}
+
+// YouTube 再生診断（/xr1/yt-diag.js）: プロキシの Service Worker が要約した
+// 動画データの要求・応答をアプリ内ログに出す。build は動作中の SW の版。
+if (navigator.serviceWorker) {
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    const d = e.data;
+    if (d && d.msg === 'tcYtDiag' && typeof addLog === 'function') addLog(`[YT診断 sw:${d.build || '?'}] ${d.text}`);
+    // YouTube の再生方式が切り替わったら、開いている YouTube のタブを読み込み直して反映する（理由は xr1/yt-fallback.js 参照）
+    if (d && d.msg === 'tcYtFallback') {
+      document.querySelectorAll('iframe.browser-frame').forEach(f => {
+        try {
+          const host = new URL(decodeProxyUrl(f.contentWindow.location.href)).hostname;
+          if (/(^|\.)(youtube\.com|youtube-nocookie\.com)$/i.test(host)) f.contentWindow.location.reload();
+        } catch {}
+      });
+    }
+  });
+}
+window.syncAdblockToSW = syncAdblockToSW;
+
+function toggleAdblock() {
+  localStorage.setItem(ADBLOCK_KEY, adblockEnabled() ? 'false' : 'true');
+  syncAdblockToSW();
+  updateAdblockBtn();
+  document.querySelectorAll('iframe.browser-frame').forEach(f => {
+    if (adblockEnabled()) { applyAdblock(f); return; }
+    _adTeardown(f);
+  });
+}
+
+function updateAdblockBtn() {
+  const on = adblockEnabled();
+  const sw = document.getElementById('ext-switch-adblock');
+  if (sw) sw.classList.toggle('on', on);
+  const row = document.getElementById('ext-row-adblock');
+  if (row) row.classList.toggle('ext-off', !on);
+}
+window.toggleAdblock = toggleAdblock;
+updateAdblockBtn();
+syncAdblockToSW();
+
+
+// 全ての拡張機能をiframeへまとめて適用する統一フック。onload直後はDOMが
+// 完全でないことが多いため、1.5秒後・4秒後にも再適用する。
+// （従来はタブ復元経路でしか呼ばれておらず、アドレスバーから開いた
+//   ページには一切適用されていなかった — v2.2.0で修正）
+function applyAllExtensions(frame) {
+  // 新しい拡張機能はここに追加する
+  applyAdblock(frame);
+}
+function scheduleExtensions(frame) {
+  applyAllExtensions(frame);
+  setTimeout(() => applyAllExtensions(frame), 1500);
+  setTimeout(() => applyAllExtensions(frame), 4000);
+}
+
+
+// ======= Cookie: サイト別の保存設定（v2.3.0） =======
+// 'save' = 端末に残す（ログイン中はアカウントにも同期） / 'session' = ブラウザを閉じると削除
+function _activeSiteHost() {
+  const tab = tabs.find(t => t.id === activeTabId);
+  const u = tab && !tab.isNew ? (tab.displayUrl || decodeProxyUrl(tab.url)) : '';
+  try { return new URL(u).hostname; } catch { return ''; }
+}
+async function renderCookiePanel() {
+  const host = _activeSiteHost();
+  const base = host ? TC_COOKIES.baseDomain(host) : '';
+  const siteEl = document.getElementById('ck-site');
+  const countEl = document.getElementById('ck-count');
+  const noteEl = document.getElementById('ck-note');
+  const seg = document.getElementById('ck-seg');
+  if (!siteEl) return;
+  siteEl.textContent = base || '（サイトが開かれていません）';
+  seg.style.opacity = base ? '' : '.4';
+  seg.style.pointerEvents = base ? '' : 'none';
+  const pol = TC_COOKIES.getPolicy();
+  const own = base ? pol.sites[base] : null;
+  seg.querySelectorAll('button').forEach(b => {
+    const m = b.dataset.mode;
+    b.classList.toggle('on', m === 'default' ? !own : own === m);
+  });
+  const eff = base ? (own || pol.default) : pol.default;
+  noteEl.textContent = own ? '' : '既定: ' + (pol.default === 'save' ? '保存する' : '保存しない') + '（設定ページで変更）';
+  noteEl.title = eff;
+  try {
+    const map = await TC_COOKIES.listSites();
+    countEl.textContent = base ? ('保存中のCookie: ' + (map.get(base) || 0) + '件') : '';
+  } catch { countEl.textContent = ''; }
+}
+function toggleCookiePanel() {
+  const panel = document.getElementById('cookie-panel');
+  if (!panel) return;
+  const willOpen = !panel.classList.contains('open');
+  closeAllPanels();
+  if (willOpen) {
+    panel.classList.add('open');
+    _syncMobileScrim();
+    renderCookiePanel();
+  }
+}
+async function setCookieModeForSite(mode) {
+  const host = _activeSiteHost();
+  if (!host) return;
+  TC_COOKIES.setSitePolicy(host, mode);
+  // 「保存する」へ変えたら今ある分もアカウントへ同期する
+  try { if (TC_ACCOUNT.currentUser()) await TC_ACCOUNT.saveCookies(); } catch {}
+  renderCookiePanel();
+}
+async function deleteCookiesForSite() {
+  const host = _activeSiteHost();
+  if (!host) return;
+  if (!confirm(TC_COOKIES.baseDomain(host) + ' のCookieを削除しますか？\n（このサイトのログインが解除される場合があります）')) return;
+  await TC_COOKIES.deleteSite(host);
+  try { if (TC_ACCOUNT.currentUser()) await TC_ACCOUNT.saveCookies(); } catch {}
+  renderCookiePanel();
+  if (typeof addLog === 'function') addLog('Cookieを削除しました: ' + TC_COOKIES.baseDomain(host), 'ok');
+}
+window.toggleCookiePanel = toggleCookiePanel;
+window.setCookieModeForSite = setCookieModeForSite;
+window.deleteCookiesForSite = deleteCookiesForSite;
+
+// ======= サイト別設定パネル（広告ブロック / PC・スマホ切替 / Cookie削除） =======
+var ADBLOCK_DISABLED_HOSTS_KEY = 'tc_adblock_disabled_hosts';
+var SITE_UA_MODES_KEY = 'tc_site_ua_modes';
+
+function _normSiteHost(h) {
+  return String(h || '').toLowerCase().replace(/^www\./, '');
+}
+function getAdblockDisabledHosts() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(ADBLOCK_DISABLED_HOSTS_KEY || 'tc_adblock_disabled_hosts') || '[]');
+    return Array.isArray(arr) ? arr.map(_normSiteHost).filter(Boolean) : [];
+  } catch { return []; }
+}
+function isAdblockEnabledForHost(host) {
+  if (!adblockEnabled()) return false;
+  const h = _normSiteHost(host);
+  if (!h) return true;
+  const list = getAdblockDisabledHosts();
+  return !list.some(d => h === d || h.endsWith('.' + d));
+}
+function getSiteUaModes() {
+  try {
+    const obj = JSON.parse(localStorage.getItem(SITE_UA_MODES_KEY) || '{}');
+    return (obj && typeof obj === 'object' && !Array.isArray(obj)) ? obj : {};
+  } catch { return {}; }
+}
+function getSiteUaMode(host) {
+  const h = _normSiteHost(host);
+  if (!h) return 'auto';
+  const modes = getSiteUaModes();
+  return modes[h] || 'auto';
+}
+function syncSiteUaToSW() {
+  const msg = { type: 'tc-site-ua', modes: getSiteUaModes() };
+  if (!navigator.serviceWorker) return;
+  navigator.serviceWorker.getRegistrations().then(regs => {
+    regs.forEach(r => {
+      [r.active, r.waiting, r.installing].forEach(w => {
+        if (w) { try { w.postMessage(msg); } catch (e) {} }
+      });
+    });
+  }).catch(() => {});
+}
+syncSiteUaToSW();
+
+function renderSitePanel() {
+  const host = _activeSiteHost();
+  const hostEl = document.getElementById('site-panel-host');
+  const abRow = document.getElementById('site-adblock-row');
+  const abSw = document.getElementById('site-adblock-switch');
+  const seg = document.getElementById('site-ua-seg');
+  const ckBtn = document.getElementById('site-clear-cookie-btn');
+  if (hostEl) hostEl.textContent = host || '（サイト未表示）';
+  const disabled = !host;
+  if (abRow) abRow.disabled = disabled;
+  if (ckBtn) ckBtn.disabled = disabled;
+  if (abSw) abSw.classList.toggle('on', !disabled && isAdblockEnabledForHost(host));
+  const curUa = disabled ? 'auto' : getSiteUaMode(host);
+  if (seg) {
+    seg.querySelectorAll('button[data-ua]').forEach(b => {
+      b.disabled = disabled;
+      b.classList.toggle('active', b.dataset.ua === curUa);
+    });
+  }
+}
+
+function toggleSitePanel() {
+  const panel = document.getElementById('site-panel');
+  if (!panel) return;
+  const willOpen = !panel.classList.contains('open');
+  closeAllPanels();
+  if (willOpen) {
+    panel.classList.add('open');
+    _syncMobileScrim();
+    renderSitePanel();
+  }
+}
+
+function toggleSiteAdblock() {
+  const host = _normSiteHost(_activeSiteHost());
+  if (!host) return;
+  let list = getAdblockDisabledHosts();
+  if (list.includes(host)) {
+    list = list.filter(h => h !== host);
+  } else {
+    list.push(host);
+  }
+  try { localStorage.setItem(ADBLOCK_DISABLED_HOSTS_KEY, JSON.stringify(list)); } catch {}
+  syncAdblockToSW();
+  renderSitePanel();
+  reloadTab();
+}
+
+function setSiteUaMode(mode) {
+  const host = _normSiteHost(_activeSiteHost());
+  if (!host) return;
+  const modes = getSiteUaModes();
+  if (mode === 'desktop' || mode === 'mobile') {
+    modes[host] = mode;
+  } else {
+    delete modes[host];
+  }
+  try { localStorage.setItem(SITE_UA_MODES_KEY, JSON.stringify(modes)); } catch {}
+  syncSiteUaToSW();
+  renderSitePanel();
+  reloadTab();
+}
+window.toggleSitePanel = toggleSitePanel;
+window.toggleSiteAdblock = toggleSiteAdblock;
+window.setSiteUaMode = setSiteUaMode;
+window.reopenClosedTab = reopenClosedTab;
+
+// ======= ページ内検索バー (Ctrl+F / メニュー) =======
+let _tcFindMarks = [];
+let _tcFindIdx = -1;
+
+function _tcFindDoc() {
+  const f = document.getElementById('frame-' + activeTabId);
+  try { return f && f.contentDocument && f.contentDocument.body ? f.contentDocument : null; } catch { return null; }
+}
+
+function _tcFindClearMarks(doc) {
+  const d = doc || _tcFindDoc();
+  _tcFindMarks = [];
+  _tcFindIdx = -1;
+  if (!d) return;
+  try {
+    const marks = d.querySelectorAll('mark.tc-find-hl');
+    marks.forEach(m => {
+      const parent = m.parentNode;
+      if (!parent) return;
+      parent.replaceChild(d.createTextNode(m.textContent || ''), m);
+      parent.normalize();
+    });
+  } catch {}
+}
+
+function _tcFindUpdateCount() {
+  const el = document.getElementById('find-count');
+  if (!el) return;
+  el.textContent = _tcFindMarks.length ? `${_tcFindIdx + 1}/${_tcFindMarks.length}` : '0/0';
+}
+
+function _tcFindFocusMark(idx) {
+  if (!_tcFindMarks.length) { _tcFindUpdateCount(); return; }
+  _tcFindMarks.forEach(m => m.classList.remove('tc-find-active'));
+  _tcFindIdx = ((idx % _tcFindMarks.length) + _tcFindMarks.length) % _tcFindMarks.length;
+  const target = _tcFindMarks[_tcFindIdx];
+  if (target) {
+    target.classList.add('tc-find-active');
+    try { target.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch {}
+  }
+  _tcFindUpdateCount();
+}
+
+function tcFindOpen() {
+  const bar = document.getElementById('find-bar');
+  const input = document.getElementById('find-input');
+  if (!bar || !input) return;
+  bar.classList.add('open');
+  input.focus();
+  input.select();
+  if (input.value) tcFindRun(input.value);
+}
+
+function tcFindClose() {
+  const bar = document.getElementById('find-bar');
+  if (bar) bar.classList.remove('open');
+  _tcFindClearMarks();
+  _tcFindUpdateCount();
+}
+
+function tcFindRun(query) {
+  const doc = _tcFindDoc();
+  _tcFindClearMarks(doc);
+  const q = String(query || '');
+  if (!doc || !q) { _tcFindUpdateCount(); return; }
+  try {
+    if (!doc.getElementById('tc-find-style')) {
+      const st = doc.createElement('style');
+      st.id = 'tc-find-style';
+      st.textContent = 'mark.tc-find-hl{background:#fdd663;color:#111;border-radius:2px;padding:0 1px;}mark.tc-find-hl.tc-find-active{background:#f28b22;color:#fff;box-shadow:0 0 0 2px rgba(242,139,34,.45);}';
+      (doc.head || doc.documentElement).appendChild(st);
+    }
+    const skipTags = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'INPUT', 'SELECT', 'SVG', 'MARK']);
+    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+    const qLower = q.toLowerCase();
+    const nodes = [];
+    let n;
+    while ((n = walker.nextNode())) {
+      const p = n.parentElement;
+      if (!p || skipTags.has(p.tagName)) continue;
+      if (n.nodeValue && n.nodeValue.toLowerCase().includes(qLower)) nodes.push(n);
+    }
+    const MAX_MATCHES = 400;
+    for (const textNode of nodes) {
+      if (_tcFindMarks.length >= MAX_MATCHES) break;
+      const val = textNode.nodeValue;
+      const lower = val.toLowerCase();
+      let pos = 0;
+      const frag = doc.createDocumentFragment();
+      while (pos < val.length && _tcFindMarks.length < MAX_MATCHES) {
+        const hit = lower.indexOf(qLower, pos);
+        if (hit === -1) break;
+        if (hit > pos) frag.appendChild(doc.createTextNode(val.slice(pos, hit)));
+        const mark = doc.createElement('mark');
+        mark.className = 'tc-find-hl';
+        mark.textContent = val.slice(hit, hit + q.length);
+        frag.appendChild(mark);
+        _tcFindMarks.push(mark);
+        pos = hit + q.length;
+      }
+      if (pos < val.length) frag.appendChild(doc.createTextNode(val.slice(pos)));
+      if (textNode.parentNode) textNode.parentNode.replaceChild(frag, textNode);
+    }
+    if (_tcFindMarks.length) _tcFindFocusMark(0);
+    else _tcFindUpdateCount();
+  } catch {}
+}
+
+function tcFindStep(delta) {
+  if (!_tcFindMarks.length) return;
+  _tcFindFocusMark(_tcFindIdx + delta);
+}
+
+function tcFindKey(e) {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    tcFindStep(e.shiftKey ? -1 : 1);
+  } else if (e.key === 'Escape') {
+    e.preventDefault();
+    tcFindClose();
+  }
+}
+
+window.tcFindOpen = tcFindOpen;
+window.tcFindClose = tcFindClose;
+window.tcFindRun = tcFindRun;
+window.tcFindStep = tcFindStep;
+window.tcFindKey = tcFindKey;
+
+// グローバルキーボードショートカット（Ctrl+F: ページ内検索 / Ctrl+Shift+T: 閉じたタブを復元）
+document.addEventListener('keydown', (e) => {
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') {
+    e.preventDefault();
+    tcFindOpen();
+  } else if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === 't') {
+    e.preventDefault();
+    reopenClosedTab();
+  } else if (e.key === 'Escape') {
+    const fb = document.getElementById('find-bar');
+    if (fb && fb.classList.contains('open')) tcFindClose();
+  }
+});
+
+// ニュータブのショートカットホバー時にサーバー側DNSを事前解決する
+document.addEventListener('pointerenter', (e) => {
+  const card = e.target && e.target.closest && e.target.closest('.nt-shortcut');
+  if (!card) return;
+  const oc = card.getAttribute('onclick') || '';
+  const m = /https?:\/\/[^'")\s]+/i.exec(oc);
+  if (m) preconnectUrl(m[0]);
+}, true);
+
+// =========================================================================
+// 1. タブ自動スリープ（Chrome風メモリセーバー）
+// =========================================================================
+const TAB_SLEEP_KEY = 'libreda_tab_sleep_min';
+let tabSleepMinutes = (() => {
+  try {
+    const raw = localStorage.getItem(TAB_SLEEP_KEY);
+    if (raw === null) return 15;
+    const n = parseInt(raw, 10);
+    return [0, 5, 15, 30].includes(n) ? n : 15;
+  } catch { return 15; }
+})();
+
+function updateTabSleepUi() {
+  const seg = document.getElementById('tab-sleep-seg');
+  if (seg) {
+    seg.querySelectorAll('button[data-min]').forEach(btn => {
+      btn.classList.toggle('on', parseInt(btn.dataset.min, 10) === tabSleepMinutes);
+    });
+  }
+  const badge = document.getElementById('ext-sleep-count');
+  if (badge) {
+    const cnt = tabs.filter(t => t.sleeping).length;
+    badge.textContent = cnt > 0 ? `${cnt}件休止中` : '休止なし';
+  }
+}
+
+function setTabSleepMinutes(min) {
+  tabSleepMinutes = [0, 5, 15, 30].includes(min) ? min : 15;
+  try { localStorage.setItem(TAB_SLEEP_KEY, String(tabSleepMinutes)); } catch {}
+  updateTabSleepUi();
+  if (typeof showToast === 'function') {
+    showToast(tabSleepMinutes === 0 ? 'タブ自動スリープをOFFにしました' : `非アクティブタブを ${tabSleepMinutes}分後に自動スリープします`);
+  }
+}
+
+function sleepTab(tab) {
+  if (!tab || tab.id === activeTabId || tab.isNew || tab.sleeping || tab.lazy || tab.audible) return false;
+  document.querySelectorAll(`.tab-content[data-id="${tab.id}"]`).forEach(content => {
+    const iframe = content.querySelector('iframe');
+    if (iframe) {
+      try { iframe.src = 'about:blank'; } catch {}
+    }
+    content.remove();
+  });
+  tab.sleeping = true;
+  tab.loading = false;
+  return true;
+}
+
+function sleepInactiveTabsNow() {
+  let count = 0;
+  tabs.forEach(t => {
+    if (sleepTab(t)) count++;
+  });
+  renderTabs();
+  updateTabSleepUi();
+  if (typeof showToast === 'function') {
+    showToast(count > 0 ? `${count}件のタブをスリープしてメモリを解放しました` : 'スリープ可能な非アクティブタブはありません');
+  }
+  return count;
+}
+
+function checkAutoSleepTabs() {
+  if (!tabSleepMinutes || tabSleepMinutes <= 0) return;
+  const threshold = tabSleepMinutes * 60 * 1000;
+  const now = Date.now();
+  let changed = false;
+  tabs.forEach(t => {
+    if (t.id === activeTabId || t.isNew || t.sleeping || t.lazy || t.audible) return;
+    const last = t.lastActiveAt || now;
+    if (now - last >= threshold) {
+      if (sleepTab(t)) changed = true;
+    }
+  });
+  if (changed) {
+    renderTabs();
+    updateTabSleepUi();
+  }
+}
+setInterval(checkAutoSleepTabs, 30000);
+window.setTabSleepMinutes = setTabSleepMinutes;
+window.sleepInactiveTabsNow = sleepInactiveTabsNow;
+window.sleepTab = sleepTab;
+window.updateTabSleepUi = updateTabSleepUi;
+
+// =========================================================================
+// 2. 多言語ページ翻訳（サーバー中継 /api/translate）
+// =========================================================================
+const TRANSLATE_LANG_KEY = 'libreda_translate_lang';
+const SUPPORTED_TRANSLATE_LANGS = ['ja', 'en', 'zh-CN', 'zh-TW', 'ko', 'es', 'fr', 'de', 'pt', 'ru', 'it', 'ar', 'hi', 'th', 'vi', 'id'];
+
+function detectDefaultTranslateLang() {
+  try {
+    const saved = localStorage.getItem(TRANSLATE_LANG_KEY);
+    if (saved && SUPPORTED_TRANSLATE_LANGS.includes(saved)) return saved;
+  } catch {}
+  const nav = String(navigator.language || 'ja');
+  if (/^zh-(tw|hk|mo)/i.test(nav)) return 'zh-TW';
+  if (/^zh/i.test(nav)) return 'zh-CN';
+  const base = nav.split('-')[0].toLowerCase();
+  if (SUPPORTED_TRANSLATE_LANGS.includes(base)) return base;
+  return 'ja';
+}
+
+let translateTargetLang = detectDefaultTranslateLang();
+let _translateInFlight = false;
+
+function positionPanelNearBtn(panel, btn, fallbackWidth) {
+  if (!panel || !btn) return;
+  const r = btn.getBoundingClientRect();
+  const w = panel.offsetWidth || fallbackWidth || 296;
+  let left = r.left + r.width / 2 - w / 2;
+  left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
+  panel.style.left = left + 'px';
+  const h = panel.offsetHeight || 220;
+  if (r.bottom + 4 + h + 8 <= window.innerHeight) {
+    panel.style.top = (r.bottom + 4) + 'px';
+    panel.style.bottom = 'auto';
+  } else {
+    panel.style.top = 'auto';
+    panel.style.bottom = (window.innerHeight - r.top + 4) + 'px';
+  }
+}
+
+function getActiveProxiedIframe() {
+  if (!activeTabId) return null;
+  const tab = tabs.find(t => t.id === activeTabId);
+  if (!tab || tab.isNew || tab.sleeping) return null;
+  return document.getElementById('frame-' + activeTabId);
+}
+
+function updateTranslateButtonState() {
+  const btn = document.getElementById('translate-btn');
+  const restoreBtn = document.getElementById('tr-restore-btn');
+  const statusEl = document.getElementById('translate-status');
+  const iframe = getActiveProxiedIframe();
+  const translatedLang = iframe && iframe.__libredaTranslatedLang;
+  if (btn) btn.classList.toggle('is-translated', !!translatedLang);
+  if (restoreBtn) restoreBtn.disabled = !translatedLang || _translateInFlight;
+  if (statusEl && !_translateInFlight) {
+    statusEl.textContent = translatedLang ? `翻訳済み（${translatedLang}）` : '原文を表示中';
+  }
+}
+
+function toggleTranslatePanel() {
+  const panel = document.getElementById('translate-panel');
+  if (!panel) return;
+  const willOpen = !panel.classList.contains('open');
+  closeAllPanels();
+  if (willOpen) {
+    const sel = document.getElementById('translate-target-lang');
+    if (sel) sel.value = translateTargetLang;
+    updateTranslateButtonState();
+    panel.classList.add('open');
+    positionPanelNearBtn(panel, document.getElementById('translate-btn') || document.getElementById('more-options-btn'), 296);
+    _syncMobileScrim();
+  }
+}
+
+function onTranslateLangChange(lang) {
+  if (SUPPORTED_TRANSLATE_LANGS.includes(lang)) {
+    translateTargetLang = lang;
+    try { localStorage.setItem(TRANSLATE_LANG_KEY, lang); } catch {}
+  }
+}
+
+const TRANSLATE_SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'INPUT', 'CODE', 'PRE', 'SVG', 'MATH', 'OPTION']);
+function collectTranslatableNodes(doc) {
+  const nodes = [];
+  if (!doc || !doc.body) return nodes;
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      const parent = node.parentElement;
+      if (!parent) return NodeFilter.FILTER_REJECT;
+      if (TRANSLATE_SKIP_TAGS.has(parent.tagName)) return NodeFilter.FILTER_REJECT;
+      if (parent.closest && parent.closest('[translate="no"], .notranslate')) return NodeFilter.FILTER_REJECT;
+      const txt = node.nodeValue || '';
+      const trimmed = txt.trim();
+      if (trimmed.length < 2) return NodeFilter.FILTER_SKIP;
+      if (/^[\d\s.,:;!?/\\|@#$%^&*()_+\-=[\]{}<>~`"'・…]+$/.test(trimmed)) return NodeFilter.FILTER_SKIP;
+      return NodeFilter.FILTER_ACCEPT;
+    }
+  });
+  let n;
+  while ((n = walker.nextNode())) {
+    nodes.push(n);
+    if (nodes.length >= 600) break;
+  }
+  return nodes;
+}
+
+async function translateCurrentPage() {
+  if (_translateInFlight) return;
+  const iframe = getActiveProxiedIframe();
+  const statusEl = document.getElementById('translate-status');
+  const runBtn = document.getElementById('tr-run-btn');
+  const restoreBtn = document.getElementById('tr-restore-btn');
+  if (!iframe) {
+    if (statusEl) statusEl.textContent = '翻訳できるページが開かれていません';
+    return;
+  }
+  let doc;
+  try { doc = iframe.contentDocument; } catch { doc = null; }
+  if (!doc || !doc.body) {
+    if (statusEl) statusEl.textContent = 'ページ読み込み完了後に実行してください';
+    return;
+  }
+
+  // 既に翻訳済みなら一度原文に戻してから新しい言語へ翻訳
+  if (iframe.__libredaOrigText instanceof Map && iframe.__libredaOrigText.size > 0) {
+    for (const [node, orig] of iframe.__libredaOrigText.entries()) {
+      try { if (node && node.parentNode) node.nodeValue = orig; } catch {}
+    }
+    iframe.__libredaOrigText.clear();
+  }
+
+  const nodes = collectTranslatableNodes(doc);
+  if (!nodes.length) {
+    if (statusEl) statusEl.textContent = '翻訳対象のテキストが見つかりませんでした';
+    return;
+  }
+
+  _translateInFlight = true;
+  if (runBtn) runBtn.disabled = true;
+  if (restoreBtn) restoreBtn.disabled = true;
+
+  const origMap = new Map();
+  iframe.__libredaOrigText = origMap;
+  const target = translateTargetLang;
+
+  // バッチ分割（最大25ノードまたは3200文字）
+  const batches = [];
+  let cur = [];
+  let curLen = 0;
+  for (const node of nodes) {
+    const raw = node.nodeValue || '';
+    const trimmed = raw.trim();
+    if (cur.length >= 25 || (cur.length > 0 && curLen + trimmed.length > 3200)) {
+      batches.push(cur);
+      cur = [];
+      curLen = 0;
+    }
+    cur.push({ node, raw, trimmed });
+    curLen += trimmed.length;
+  }
+  if (cur.length) batches.push(cur);
+
+  let doneCount = 0;
+  let failed = false;
+  try {
+    for (const batch of batches) {
+      if (statusEl) statusEl.textContent = `翻訳中… ${doneCount}/${nodes.length}`;
+      const res = await fetch('/api/translate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ texts: batch.map(b => b.trimmed), target }),
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      const translated = Array.isArray(data.translations) ? data.translations : [];
+      for (let i = 0; i < batch.length; i++) {
+        const item = batch[i];
+        const tr = translated[i];
+        if (typeof tr === 'string' && tr.length) {
+          origMap.set(item.node, item.raw);
+          const lead = (/^\s*/.exec(item.raw) || [''])[0];
+          const trail = (/\s*$/.exec(item.raw) || [''])[0];
+          try { item.node.nodeValue = lead + tr + trail; } catch {}
+        }
+      }
+      doneCount += batch.length;
+    }
+    iframe.__libredaTranslatedLang = target;
+    if (statusEl) statusEl.textContent = `翻訳完了（${doneCount}箇所 → ${target}）`;
+  } catch (e) {
+    failed = true;
+    if (statusEl) statusEl.textContent = '翻訳に失敗しました（接続を確認してください）';
+  } finally {
+    _translateInFlight = false;
+    if (runBtn) runBtn.disabled = false;
+    updateTranslateButtonState();
+    if (!failed && statusEl) statusEl.textContent = `翻訳完了（${doneCount}箇所 → ${target}）`;
+  }
+}
+
+function restoreCurrentPageTranslation() {
+  const iframe = getActiveProxiedIframe();
+  if (!iframe) return;
+  if (iframe.__libredaOrigText instanceof Map) {
+    for (const [node, orig] of iframe.__libredaOrigText.entries()) {
+      try { if (node && node.parentNode) node.nodeValue = orig; } catch {}
+    }
+    iframe.__libredaOrigText.clear();
+  }
+  iframe.__libredaTranslatedLang = null;
+  updateTranslateButtonState();
+}
+
+window.toggleTranslatePanel = toggleTranslatePanel;
+window.onTranslateLangChange = onTranslateLangChange;
+window.translateCurrentPage = translateCurrentPage;
+window.restoreCurrentPageTranslation = restoreCurrentPageTranslation;
+window.updateTranslateButtonState = updateTranslateButtonState;
+
+// =========================================================================
+// 3. サイト別カスタム CSS / JS（ミニ・ユーザースクリプト）
+// =========================================================================
+const USERSCRIPTS_KEY = 'libreda_userscripts';
+let _usFormType = 'css';
+
+function loadUserscripts() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(USERSCRIPTS_KEY) || '[]');
+    if (Array.isArray(raw)) return raw;
+  } catch {}
+  return [];
+}
+
+function saveUserscripts(list) {
+  try { localStorage.setItem(USERSCRIPTS_KEY, JSON.stringify(list)); } catch {}
+  updateUserscriptCountUi();
+}
+
+function updateUserscriptCountUi() {
+  const el = document.getElementById('ext-us-count');
+  if (!el) return;
+  const list = loadUserscripts();
+  const activeCount = list.filter(r => r.enabled).length;
+  el.textContent = String(activeCount);
+}
+
+function getCurrentTabHostname() {
+  const tab = tabs.find(t => t.id === activeTabId);
+  if (!tab || tab.isNew) return '';
+  const raw = tab.displayUrl || decodeProxyUrl(tab.url);
+  try { return new URL(raw).hostname.toLowerCase(); } catch { return ''; }
+}
+
+function matchUserscriptHost(pattern, hostname) {
+  const p = String(pattern || '*').trim().toLowerCase();
+  if (!p || p === '*') return true;
+  if (!hostname) return false;
+  const h = hostname.toLowerCase();
+  return p.split(',').some(part => {
+    const d = part.trim().replace(/^\*\./, '');
+    if (!d) return false;
+    return h === d || h.endsWith('.' + d);
+  });
+}
+
+function applyUserscriptsToFrame(iframe, tab) {
+  if (!iframe) return;
+  let doc, win;
+  try {
+    doc = iframe.contentDocument;
+    win = iframe.contentWindow;
+  } catch { return; }
+  if (!doc) return;
+
+  const rawUrl = (tab && (tab.displayUrl || decodeProxyUrl(tab.url))) || decodeProxyUrl(iframe.src);
+  let hostname = '';
+  try { hostname = new URL(rawUrl).hostname.toLowerCase(); } catch {}
+
+  const list = loadUserscripts();
+  const activeCssIds = new Set();
+
+  list.forEach(rule => {
+    if (!rule || !rule.enabled || !rule.code) return;
+    if (!matchUserscriptHost(rule.host, hostname)) return;
+    if (rule.type === 'css') {
+      activeCssIds.add(rule.id);
+      let style = doc.querySelector(`style[data-libreda-us="${CSS.escape(rule.id)}"]`);
+      if (!style) {
+        style = doc.createElement('style');
+        style.setAttribute('data-libreda-us', rule.id);
+        (doc.head || doc.documentElement).appendChild(style);
+      }
+      if (style.textContent !== rule.code) style.textContent = rule.code;
+    } else if (rule.type === 'js' && win) {
+      if (!doc.__libredaUsRan) doc.__libredaUsRan = new Set();
+      if (doc.__libredaUsRan.has(rule.id)) return;
+      doc.__libredaUsRan.add(rule.id);
+      try {
+        win.Function(rule.code)();
+      } catch (e) {
+        console.warn('[Libreda CustomJS]', rule.name, e);
+      }
+    }
+  });
+
+  // 無効化・削除された CSS ルールを即時除去
+  doc.querySelectorAll('style[data-libreda-us]').forEach(el => {
+    const id = el.getAttribute('data-libreda-us');
+    if (!activeCssIds.has(id)) el.remove();
+  });
+}
+
+function applyUserscriptsToActiveTab() {
+  const tab = tabs.find(t => t.id === activeTabId);
+  const iframe = getActiveProxiedIframe();
+  if (iframe && tab) applyUserscriptsToFrame(iframe, tab);
+}
+
+function setUserscriptFormType(type) {
+  _usFormType = type === 'js' ? 'js' : 'css';
+  const seg = document.getElementById('us-type-seg');
+  if (seg) {
+    seg.querySelectorAll('button[data-type]').forEach(b => {
+      b.classList.toggle('active', b.dataset.type === _usFormType);
+    });
+  }
+}
+
+function resetUserscriptForm(prefillHost) {
+  const idEl = document.getElementById('us-edit-id');
+  const nameEl = document.getElementById('us-name');
+  const hostEl = document.getElementById('us-host');
+  const codeEl = document.getElementById('us-code');
+  const cancelBtn = document.getElementById('us-cancel-btn');
+  const saveBtn = document.getElementById('us-save-btn');
+  if (idEl) idEl.value = '';
+  if (nameEl) nameEl.value = '';
+  if (hostEl) hostEl.value = prefillHost !== undefined ? prefillHost : (getCurrentTabHostname() || '*');
+  if (codeEl) codeEl.value = '';
+  if (cancelBtn) cancelBtn.style.display = 'none';
+  if (saveBtn) saveBtn.textContent = '保存して適用';
+  setUserscriptFormType('css');
+}
+
+function renderUserscriptList() {
+  const container = document.getElementById('us-list');
+  if (!container) return;
+  const list = loadUserscripts();
+  if (!list.length) {
+    container.innerHTML = '<div class="us-empty">ルールはまだありません。上のプリセットまたは下のフォームから追加できます。</div>';
+    return;
+  }
+  container.innerHTML = list.map(r => `
+    <div class="us-item" data-us-id="${escHtml(r.id)}">
+      <div class="us-item-meta">
+        <div class="us-item-name">${escHtml(r.name)}</div>
+        <div class="us-item-sub">
+          <span class="us-type-pill">${r.type === 'js' ? 'JS' : 'CSS'}</span>
+          <span>${escHtml(r.host || '*')}</span>
+        </div>
+      </div>
+      <span class="ext-switch ${r.enabled ? 'on' : ''}" role="switch" aria-checked="${r.enabled ? 'true' : 'false'}"
+            onclick="toggleUserscriptRule('${escHtml(r.id)}')" title="${r.enabled ? '無効化' : '有効化'}"></span>
+      <button type="button" class="us-item-btn" onclick="editUserscriptRule('${escHtml(r.id)}')" title="編集" aria-label="編集">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+      </button>
+      <button type="button" class="us-item-btn danger" onclick="deleteUserscriptRule('${escHtml(r.id)}')" title="削除" aria-label="削除">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+      </button>
+    </div>
+  `).join('');
+}
+
+function openUserscriptPanel(prefillCurrentHost) {
+  const panel = document.getElementById('userscript-panel');
+  if (!panel) return;
+  closeAllPanels();
+  resetUserscriptForm(prefillCurrentHost ? (getCurrentTabHostname() || '*') : (getCurrentTabHostname() || '*'));
+  renderUserscriptList();
+  panel.classList.add('open');
+  positionPanelNearBtn(panel, document.getElementById('ext-btn') || document.getElementById('more-options-btn'), 360);
+  _syncMobileScrim();
+}
+
+function saveUserscriptFromForm(e) {
+  if (e) e.preventDefault();
+  const idEl = document.getElementById('us-edit-id');
+  const name = String(document.getElementById('us-name')?.value || '').trim();
+  const host = String(document.getElementById('us-host')?.value || '*').trim() || '*';
+  const code = String(document.getElementById('us-code')?.value || '').trim();
+  if (!name || !code) return;
+
+  const list = loadUserscripts();
+  const editId = idEl && idEl.value;
+  if (editId) {
+    const idx = list.findIndex(r => r.id === editId);
+    if (idx >= 0) {
+      list[idx] = { ...list[idx], name, host, type: _usFormType, code };
+    }
+  } else {
+    list.push({
+      id: 'us-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+      name,
+      host,
+      type: _usFormType,
+      code,
+      enabled: true,
+    });
+  }
+  saveUserscripts(list);
+  renderUserscriptList();
+  resetUserscriptForm();
+  applyUserscriptsToActiveTab();
+  if (typeof showToast === 'function') showToast('カスタムルールを保存して適用しました');
+}
+
+function toggleUserscriptRule(id) {
+  const list = loadUserscripts();
+  const item = list.find(r => r.id === id);
+  if (!item) return;
+  item.enabled = !item.enabled;
+  saveUserscripts(list);
+  renderUserscriptList();
+  applyUserscriptsToActiveTab();
+}
+
+function editUserscriptRule(id) {
+  const list = loadUserscripts();
+  const item = list.find(r => r.id === id);
+  if (!item) return;
+  document.getElementById('us-edit-id').value = item.id;
+  document.getElementById('us-name').value = item.name;
+  document.getElementById('us-host').value = item.host || '*';
+  document.getElementById('us-code').value = item.code || '';
+  setUserscriptFormType(item.type);
+  const cancelBtn = document.getElementById('us-cancel-btn');
+  const saveBtn = document.getElementById('us-save-btn');
+  if (cancelBtn) cancelBtn.style.display = '';
+  if (saveBtn) saveBtn.textContent = '更新して適用';
+}
+
+function deleteUserscriptRule(id) {
+  const list = loadUserscripts().filter(r => r.id !== id);
+  saveUserscripts(list);
+  renderUserscriptList();
+  applyUserscriptsToActiveTab();
+}
+
+const USERSCRIPT_PRESETS = {
+  font_boost: {
+    name: '文字サイズ +15%',
+    host: '*',
+    type: 'css',
+    code: 'html { font-size: 115% !important; }',
+  },
+  unstick_header: {
+    name: '固定ヘッダー解除',
+    host: '__CURRENT__',
+    type: 'css',
+    code: 'header, nav, [class*="sticky"], [class*="fixed"] { position: static !important; }',
+  },
+  unlock_copy: {
+    name: 'コピー・右クリック禁止解除',
+    host: '*',
+    type: 'js',
+    code: 'document.oncontextmenu = document.oncopy = document.onselectstart = null; const s = document.createElement("style"); s.textContent = "* { user-select: text !important; -webkit-user-select: text !important; }"; (document.head || document.documentElement).appendChild(s);',
+  },
+  dark_filter: {
+    name: '簡易ダーク化フィルター',
+    host: '__CURRENT__',
+    type: 'css',
+    code: 'html { filter: invert(0.92) hue-rotate(180deg) !important; background: #111 !important; } img, video, picture, canvas, svg { filter: invert(1) hue-rotate(180deg) !important; }',
+  },
+};
+
+function addUserscriptPreset(key) {
+  const preset = USERSCRIPT_PRESETS[key];
+  if (!preset) return;
+  const host = preset.host === '__CURRENT__' ? (getCurrentTabHostname() || '*') : preset.host;
+  const list = loadUserscripts();
+  list.push({
+    id: 'us-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+    name: preset.name,
+    host,
+    type: preset.type,
+    code: preset.code,
+    enabled: true,
+  });
+  saveUserscripts(list);
+  renderUserscriptList();
+  applyUserscriptsToActiveTab();
+  if (typeof showToast === 'function') showToast(`「${preset.name}」を追加して適用しました`);
+}
+
+window.openUserscriptPanel = openUserscriptPanel;
+window.saveUserscriptFromForm = saveUserscriptFromForm;
+window.setUserscriptFormType = setUserscriptFormType;
+window.resetUserscriptForm = resetUserscriptForm;
+window.toggleUserscriptRule = toggleUserscriptRule;
+window.editUserscriptRule = editUserscriptRule;
+window.deleteUserscriptRule = deleteUserscriptRule;
+window.addUserscriptPreset = addUserscriptPreset;
+window.applyUserscriptsToFrame = applyUserscriptsToFrame;
+window.updateUserscriptCountUi = updateUserscriptCountUi;
+
+// ── ブラウザゲーム等の通知ブリッジ（親画面トースト＆通知クリック時のタブ切替） ──
+(function initSiteNotificationBridge() {
+  function focusTabByUrl(url) {
+    if (!url || !Array.isArray(tabs)) return;
+    let targetHost = '';
+    try { targetHost = new URL(url).hostname; } catch (e) {}
+    const match = tabs.find(t => !t.isNew && t.url && (t.url === url || (targetHost && t.url.indexOf(targetHost) !== -1)));
+    if (match && typeof switchTab === 'function') {
+      if (match.groupId && typeof activeGroupId !== 'undefined' && match.groupId !== activeGroupId && typeof switchGroup === 'function') {
+        switchGroup(match.groupId);
+      }
+      switchTab(match.id);
+    }
+  }
+
+  window.addEventListener('message', (ev) => {
+    if (ev.origin !== location.origin || !ev.data || typeof ev.data !== 'object') return;
+    if (ev.data.type === 'tc-site-notification') {
+      const title = String(ev.data.title || '').trim();
+      const body = String(ev.data.body || '').trim();
+      if (!ev.data.osShown && (title || body) && typeof showToast === 'function') {
+        const msg = body ? `${title}: ${body}` : title;
+        showToast(msg.slice(0, 90));
+      }
+    }
+  });
+
+  if (navigator.serviceWorker && typeof navigator.serviceWorker.addEventListener === 'function') {
+    navigator.serviceWorker.addEventListener('message', (ev) => {
+      if (!ev.data || typeof ev.data !== 'object') return;
+      if (ev.data.type === 'tc-notification-click' && ev.data.url) {
+        focusTabByUrl(ev.data.url);
+      }
+    });
+  }
+})();
+
+// ── XR V1 サイト起動超高速化: 事前プリウォーム（DNS/TLS/H2 + /xr1-mux + 先読み）──
+(function initXr1Prewarm() {
+  const _warmedOrigins = new Map();
+  let _xr1SwReg = null;
+  async function postToXr1Sw(msg) {
+    try {
+      if (!navigator.serviceWorker) return;
+      if (!_xr1SwReg || !_xr1SwReg.active) {
+        _xr1SwReg = await navigator.serviceWorker.getRegistration('/xr1-service/');
+      }
+      const sw = (_xr1SwReg && (_xr1SwReg.active || _xr1SwReg.waiting || _xr1SwReg.installing)) || navigator.serviceWorker.controller;
+      if (sw && typeof sw.postMessage === 'function') sw.postMessage(msg);
+    } catch {}
+  }
+  function warmMux() {
+    postToXr1Sw({ type: 'xr1-warm-mux' });
+  }
+  function prewarmOrigin(rawUrl) {
+    let u;
+    try { u = new URL(rawUrl); } catch { return; }
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return;
+    const now = Date.now();
+    if (now - (_warmedOrigins.get(u.origin) || 0) < 20000) return;
+    _warmedOrigins.set(u.origin, now);
+    warmMux();
+    try { fetch('/api/prewarm?url=' + encodeURIComponent(u.origin + '/'), { keepalive: true }).catch(() => {}); } catch {}
+  }
+  async function prefetchProxyPage(rawUrl) {
+    if (!/^https?:\/\//i.test(rawUrl)) return;
+    prewarmOrigin(rawUrl);
+    try {
+      if (typeof buildProxyUrl !== 'function') return;
+      const pUrl = await buildProxyUrl(rawUrl);
+      if (pUrl && pUrl.indexOf('/xr1-service/') !== -1) {
+        await postToXr1Sw({ type: 'xr1-prefetch-nav', url: location.origin + pUrl });
+      }
+    } catch {}
+  }
+  function extractUrlFromEl(el) {
+    if (!el) return '';
+    if (el.dataset && el.dataset.url && /^https?:\/\//i.test(el.dataset.url)) return el.dataset.url;
+    const oc = el.getAttribute && el.getAttribute('onclick');
+    if (oc) {
+      const m = /https?:\/\/[^'"\s)]+/i.exec(oc);
+      if (m) return m[0];
+    }
+    return '';
+  }
+
+  // 起動直後に /xr1-mux を先回り確立
+  setTimeout(warmMux, 200);
+
+  // アドレスバー入力中にドメインが確定したら即 DNS + TLS + H2 を事前確立
+  let _addrTimer = null;
+  document.addEventListener('input', (ev) => {
+    if (!ev.target || ev.target.id !== 'address-input') return;
+    clearTimeout(_addrTimer);
+    const val = String(ev.target.value || '').trim();
+    if (!val || /\s/.test(val)) return;
+    _addrTimer = setTimeout(() => {
+      if (/^https?:\/\/[a-z0-9.-]+\.[a-z]{2,}/i.test(val)) {
+        prewarmOrigin(val);
+      } else if (/^[a-z0-9.-]+\.[a-z]{2,}(?:\/.*)?$/i.test(val)) {
+        prewarmOrigin('https://' + val);
+      }
+    }, 180);
+  }, { passive: true });
+
+  // ニュータブショートカット・ブックマーク・履歴のホバーでオリジン事前接続、押下で HTML 先読み
+  document.addEventListener('pointerenter', (ev) => {
+    const t = ev.target && ev.target.closest ? ev.target.closest('.nt-shortcut,.bm-item,.hist-item') : null;
+    if (!t) return;
+    const u = extractUrlFromEl(t);
+    if (u) prewarmOrigin(u);
+  }, { passive: true, capture: true });
+
+  document.addEventListener('pointerdown', (ev) => {
+    if (ev.button !== 0) return;
+    const t = ev.target && ev.target.closest ? ev.target.closest('.nt-shortcut,.bm-item,.hist-item') : null;
+    if (!t) return;
+    const u = extractUrlFromEl(t);
+    if (u) prefetchProxyPage(u);
+  }, { passive: true, capture: true });
+})();

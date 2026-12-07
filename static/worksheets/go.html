@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1a1b1e">
+<title>Libreda V1</title>
+<link rel="icon" type="image/svg+xml" href="/worksheets/libreda-icon.svg">
+<link rel="stylesheet" href="/worksheets/go.css">
+<link rel="stylesheet" href="/worksheets/devtools.css">
+<link rel="modulepreload" href="/baremux/index.mjs">
+<script src="/worksheets/prefs.js"></script>
+<script src="/worksheets/account.js" defer></script>
+<!-- テーマ初期化（FOUC防止のためdeferなし） -->
+<script>
+(function(){
+  document.documentElement.setAttribute('data-ui', 'beta');
+  var isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var isStandalone = window.navigator.standalone === true ||
+    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  if (isIos && isStandalone) {
+    document.documentElement.classList.add('is-ios-standalone');
+  }
+})();
+</script>
+</head>
+<body>
+
+<!-- ローディングオーバーレイ（落ち着いた宇宙・天体モチーフ） -->
+<div id="tc-loading-overlay">
+  <div class="lb-space-stars lb-space-stars-a" aria-hidden="true"></div>
+  <div class="lb-space-stars lb-space-stars-b" aria-hidden="true"></div>
+  <div class="lb-space-stage">
+    <div class="lb-orbit-wrap" aria-hidden="true">
+      <svg class="lb-orbit-svg" viewBox="0 0 132 132" width="132" height="132" fill="none">
+        <!-- 外周の静かな軌道 -->
+        <g class="lb-orbit-outer">
+          <circle cx="66" cy="66" r="56" stroke="currentColor" stroke-opacity="0.14" stroke-width="0.85" stroke-dasharray="2 5"/>
+          <circle cx="66" cy="10" r="2.1" fill="currentColor" fill-opacity="0.65"/>
+        </g>
+        <!-- 内側の斜め惑星リング -->
+        <g transform="rotate(-22 66 66)">
+          <ellipse cx="66" cy="66" rx="46" ry="15" stroke="currentColor" stroke-opacity="0.22" stroke-width="0.9"/>
+        </g>
+        <!-- ゆっくり周回する衛星軌道 -->
+        <g class="lb-orbit-inner">
+          <circle cx="66" cy="66" r="34" stroke="currentColor" stroke-opacity="0.18" stroke-width="0.85"/>
+          <circle cx="100" cy="66" r="2.6" fill="var(--lb-load-accent, #9cb8e8)"/>
+          <circle cx="36" cy="49" r="1.3" fill="currentColor" fill-opacity="0.45"/>
+        </g>
+        <!-- 中心の天体シルエット -->
+        <circle cx="66" cy="66" r="22" class="lb-planet-core"/>
+        <circle cx="66" cy="66" r="22" stroke="currentColor" stroke-opacity="0.24" stroke-width="0.9"/>
+      </svg>
+      <div id="tc-loading-icon" class="lb-load-mark">
+        <img src="/worksheets/libreda-icon.svg" alt="Libreda V1" width="22" height="22">
+      </div>
+    </div>
+    <div class="lb-load-titles">
+      <span id="tc-loading-brand">Libreda V1</span>
+      <span id="tc-loading-label">タブを読み込んでいます...</span>
+    </div>
+    <div class="lb-load-track" aria-hidden="true">
+      <div class="lb-load-bar"></div>
+    </div>
+  </div>
+</div>
+<style>
+#tc-loading-overlay {
+  --lb-load-bg-1: #0e121a;
+  --lb-load-bg-2: #07090f;
+  --lb-load-ink: #dfe6f2;
+  --lb-load-muted: #8b95a8;
+  --lb-load-accent: #9cb8e8;
+  --lb-load-core: #141a26;
+  --lb-load-star: rgba(230, 238, 255, 0.72);
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background:
+    radial-gradient(ellipse 68% 54% at 50% 42%, rgba(140, 174, 232, 0.075) 0%, rgba(140, 174, 232, 0) 70%),
+    radial-gradient(circle at 50% 48%, var(--lb-load-bg-1) 0%, var(--lb-load-bg-2) 100%);
+  color: var(--lb-load-ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  overflow: hidden;
+  transition: opacity .28s ease;
+  font-family: var(--font, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif);
+}
+html[data-theme="light"] #tc-loading-overlay {
+  --lb-load-bg-1: #f5f7fb;
+  --lb-load-bg-2: #e8edf5;
+  --lb-load-ink: #1e2636;
+  --lb-load-muted: #647087;
+  --lb-load-accent: #4c6ea8;
+  --lb-load-core: #ffffff;
+  --lb-load-star: rgba(58, 78, 114, 0.36);
+}
+html[data-theme="custom"] #tc-loading-overlay {
+  --lb-load-bg-1: var(--surface, #161a24);
+  --lb-load-bg-2: var(--bg, #0b0e15);
+  --lb-load-ink: var(--text, #e8eaed);
+  --lb-load-muted: var(--muted, #9aa0a6);
+  --lb-load-accent: var(--accent, #8ab4f8);
+  --lb-load-core: var(--surface2, #1f2533);
+}
+.lb-space-stars {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.lb-space-stars-a {
+  opacity: 0.55;
+  background-image:
+    radial-gradient(1px 1px at 11% 18%, var(--lb-load-star), transparent),
+    radial-gradient(1.2px 1.2px at 24% 72%, var(--lb-load-star), transparent),
+    radial-gradient(1px 1px at 36% 28%, var(--lb-load-star), transparent),
+    radial-gradient(1.5px 1.5px at 52% 14%, var(--lb-load-star), transparent),
+    radial-gradient(1px 1px at 67% 32%, var(--lb-load-star), transparent),
+    radial-gradient(1.2px 1.2px at 81% 19%, var(--lb-load-star), transparent),
+    radial-gradient(1px 1px at 88% 64%, var(--lb-load-star), transparent),
+    radial-gradient(1.2px 1.2px at 74% 83%, var(--lb-load-star), transparent),
+    radial-gradient(1px 1px at 42% 86%, var(--lb-load-star), transparent),
+    radial-gradient(1px 1px at 15% 54%, var(--lb-load-star), transparent),
+    radial-gradient(1px 1px at 93% 41%, var(--lb-load-star), transparent),
+    radial-gradient(1.2px 1.2px at 29% 9%, var(--lb-load-star), transparent);
+}
+.lb-space-stars-b {
+  opacity: 0.32;
+  background-image:
+    radial-gradient(1px 1px at 18% 36%, var(--lb-load-star), transparent),
+    radial-gradient(1.4px 1.4px at 46% 68%, var(--lb-load-star), transparent),
+    radial-gradient(1px 1px at 61% 22%, var(--lb-load-star), transparent),
+    radial-gradient(1.2px 1.2px at 79% 49%, var(--lb-load-star), transparent),
+    radial-gradient(1px 1px at 33% 58%, var(--lb-load-star), transparent),
+    radial-gradient(1px 1px at 86% 84%, var(--lb-load-star), transparent),
+    radial-gradient(1.2px 1.2px at 9% 81%, var(--lb-load-star), transparent),
+    radial-gradient(1px 1px at 64% 76%, var(--lb-load-star), transparent);
+  animation: lb-star-breathe 6.5s ease-in-out infinite;
+}
+.lb-space-stage {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  text-align: center;
+  max-width: 300px;
+}
+.lb-orbit-wrap {
+  position: relative;
+  width: 132px;
+  height: 132px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.lb-orbit-svg {
+  display: block;
+  width: 132px;
+  height: 132px;
+  overflow: visible;
+}
+.lb-planet-core {
+  fill: var(--lb-load-core);
+}
+.lb-orbit-outer {
+  transform-origin: 66px 66px;
+  animation: lb-orbit-spin 28s linear infinite;
+}
+.lb-orbit-inner {
+  transform-origin: 66px 66px;
+  animation: lb-orbit-spin-rev 14s linear infinite;
+}
+.lb-load-mark {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.lb-load-mark img {
+  display: block;
+  width: 22px;
+  height: 22px;
+  opacity: 0.92;
+}
+.lb-load-titles {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+#tc-loading-brand {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--lb-load-ink);
+  letter-spacing: 0.08em;
+}
+#tc-loading-label {
+  font-size: 12px;
+  color: var(--lb-load-muted);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 260px;
+}
+.lb-load-track {
+  width: 156px;
+  height: 2px;
+  border-radius: 999px;
+  background: rgba(148, 163, 196, 0.16);
+  overflow: hidden;
+  position: relative;
+  margin-top: 2px;
+}
+.lb-load-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 38%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent 0%, var(--lb-load-accent) 55%, transparent 100%);
+  animation: lb-rail 1.7s cubic-bezier(.4, 0, .2, 1) infinite;
+}
+@keyframes lb-orbit-spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+@keyframes lb-orbit-spin-rev {
+  from { transform: rotate(360deg); }
+  to   { transform: rotate(0deg); }
+}
+@keyframes lb-star-breathe {
+  0%, 100% { opacity: 0.22; }
+  50%      { opacity: 0.52; }
+}
+@keyframes lb-rail {
+  0%   { left: -42%; }
+  100% { left: 108%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lb-orbit-outer, .lb-orbit-inner, .lb-space-stars-b { animation: none; }
+}
+</style>
+
+<!-- コンテンツエリア -->
+<div id="content-area"></div>
+
+<!-- ======= タブストリップ（上部）======= -->
+<div id="tab-strip">
+  <button id="tab-group-btn" type="button" onclick="toggleTabGroupPanel(event)" title="ワークスペース切替" aria-label="ワークスペース">
+    <span class="tg-dot" id="tab-group-btn-dot"></span>
+    <span class="tg-name" id="tab-group-btn-name">メイン</span>
+    <span class="tg-count" id="tab-group-btn-count">1</span>
+    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+  </button>
+  <div id="tab-strip-list"></div>
+  <button id="tab-strip-reopen-btn" onclick="reopenClosedTab()" title="閉じたタブを復元 (Ctrl+Shift+T)" aria-label="閉じたタブを復元" disabled>
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+  </button>
+  <button id="tab-strip-new-btn" onclick="newTab()" title="新しいタブ">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+  </button>
+</div>
+<div id="tc-progress-bar" aria-hidden="true"></div>
+
+<!-- ======= ナビゲーションバー（Safari 風・1列）======= -->
+<div id="bottom-nav">
+  <!-- 戻るボタン -->
+  <button class="bottom-nav-btn" id="back-btn" onclick="goBack()" title="戻る" disabled>
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+  </button>
+
+  <!-- 進むボタン -->
+  <button class="bottom-nav-btn" id="forward-btn" onclick="goForward()" title="進む" disabled>
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+  </button>
+
+  <!-- 再読み込みボタン -->
+  <button class="bottom-nav-btn" id="reload-btn" onclick="reloadTab()" title="再読み込み">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+  </button>
+
+  <!-- ホームボタン -->
+  <button class="bottom-nav-btn" id="home-btn" onclick="goHome()" title="ホーム">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+  </button>
+
+  <!-- アドレスバー（中央・ピル型） -->
+  <div id="address-bar-center" onclick="focusAddressInput()">
+    <button type="button" id="site-info-btn" data-panel-toggle="site" onclick="event.stopPropagation();toggleSitePanel()" title="サイト設定" aria-label="サイト設定">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+    </button>
+    <input type="text" id="address-input" placeholder="検索またはURLを入力" onkeydown="onAddressKey(event)" onfocus="this.select()" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+  </div>
+
+  <!-- ページ翻訳ボタン -->
+  <button class="bottom-nav-btn" id="translate-btn" data-panel-toggle="translate" onclick="toggleTranslatePanel()" title="ページを翻訳" aria-label="ページを翻訳">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8l6 6"/><path d="M4 14l6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="M22 22l-5-10-5 10"/><path d="M14 18h6"/></svg>
+  </button>
+
+  <!-- 拡張機能ボタン（押すと拡張機能一覧パネルを開く） -->
+  <div id="ext-btn-area">
+    <button class="bottom-nav-btn" id="ext-btn" data-panel-toggle="ext" onclick="toggleExtPanel()" title="拡張機能">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/></svg>
+    </button>
+  </div>
+
+  <!-- ブックマーク追加ボタン -->
+  <button class="bottom-nav-btn" id="add-bookmark-btn" data-panel-toggle="bookmark" onclick="addBookmark()" title="このページをブックマークに追加">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+  </button>
+
+  <!-- ブックマーク一覧ボタン -->
+  <button class="bottom-nav-btn" id="bookmark-list-btn" data-panel-toggle="bookmark" onclick="toggleBookmarkPanel()" title="ブックマークを表示">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+  </button>
+
+  <!-- 履歴ボタン -->
+  <button class="bottom-nav-btn" id="history-btn" data-panel-toggle="history" onclick="toggleHistoryPanel()" title="履歴">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+  </button>
+
+  <!-- その他メニュー -->
+  <button class="bottom-nav-btn" id="more-options-btn" data-panel-toggle="more" onclick="toggleMoreOptions()" title="その他の項目">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+  </button>
+</div>
+
+<!-- UI表示ボタン（非表示時） -->
+<button id="show-ui-btn" onclick="showUI()" title="UIを表示">
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+</button>
+
+<!-- モバイル用パネル背面スクリム -->
+<div id="mobile-panel-scrim" onclick="closeAllPanels()"></div>
+
+<!-- ブックマークパネル -->
+<div id="bookmark-panel">
+  <div class="bm-header">
+    <div class="bm-title">
+      <span>ブックマーク</span>
+      <span class="bm-count" id="bookmark-count">0</span>
+    </div>
+    <button type="button" class="panel-close-btn" onclick="closeAllPanels()" title="閉じる" aria-label="閉じる"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+  </div>
+  <div id="bookmark-list"></div>
+</div>
+
+<!-- 履歴パネル -->
+<div id="history-panel">
+  <div class="hist-header">
+    <div class="hist-title">
+      <span>履歴</span>
+      <span class="hist-count" id="history-count">0</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:4px;">
+      <button class="hist-clear-btn" onclick="clearHistory()" title="履歴をすべて削除" aria-label="履歴をすべて削除">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+      </button>
+      <button type="button" class="panel-close-btn" onclick="closeAllPanels()" title="閉じる" aria-label="閉じる"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div>
+  </div>
+  <div class="hist-search-wrap">
+    <div class="hist-search-field">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="text" id="history-search" placeholder="履歴を検索…" oninput="scheduleHistoryRender()" autocomplete="off" spellcheck="false">
+      <button type="button" class="hist-search-clear" id="history-search-clear" title="検索を消す" aria-label="検索を消す" onclick="clearHistorySearch()" style="display:none">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </div>
+  <div id="history-list"></div>
+</div>
+
+<!-- 拡張機能一覧パネル（拡張機能ボタンから開く） -->
+<div id="ext-panel">
+  <div class="ext-panel-header" style="justify-content:space-between;">
+    <span style="display:flex;align-items:center;gap:8px;">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/></svg>
+      拡張機能
+    </span>
+    <button type="button" class="panel-close-btn" onclick="closeAllPanels()" title="閉じる" aria-label="閉じる"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+  </div>
+  <div class="mo-divider"></div>
+  <button class="ext-row" id="ext-row-adblock" onclick="toggleAdblock()" title="広告ブロック（β）">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
+    <span class="ext-row-name">広告ブロック <span class="ext-badge-inline">β</span></span>
+    <span class="ext-switch" id="ext-switch-adblock"></span>
+  </button>
+  <div class="mo-divider"></div>
+  <div class="ext-section-block">
+    <div class="ext-section-title">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      <span>タブ自動スリープ</span>
+      <span class="ext-sleep-badge" id="ext-sleep-count">0件休止中</span>
+    </div>
+    <div class="ck-seg" id="tab-sleep-seg">
+      <button type="button" data-min="0" onclick="setTabSleepMinutes(0)">OFF</button>
+      <button type="button" data-min="5" onclick="setTabSleepMinutes(5)">5分</button>
+      <button type="button" data-min="15" onclick="setTabSleepMinutes(15)">15分</button>
+      <button type="button" data-min="30" onclick="setTabSleepMinutes(30)">30分</button>
+    </div>
+    <button type="button" class="ext-mini-action" onclick="sleepInactiveTabsNow()">非アクティブタブを今すぐスリープ</button>
+  </div>
+  <div class="mo-divider"></div>
+  <button type="button" class="ext-row" data-panel-toggle="userscript" onclick="event.stopPropagation();openUserscriptPanel()">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+    <span class="ext-row-name">カスタム CSS / JS</span>
+    <span class="ext-count-pill" id="ext-us-count">0</span>
+  </button>
+</div>
+
+<!-- 多言語ページ翻訳パネル -->
+<div id="translate-panel">
+  <div class="ext-panel-header" style="justify-content:space-between;">
+    <span style="display:flex;align-items:center;gap:8px;">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8l6 6"/><path d="M4 14l6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="M22 22l-5-10-5 10"/><path d="M14 18h6"/></svg>
+      ページ翻訳
+    </span>
+    <button type="button" class="panel-close-btn" onclick="closeAllPanels()" title="閉じる" aria-label="閉じる"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+  </div>
+  <div class="mo-divider"></div>
+  <div class="tr-body">
+    <label class="tr-label" for="translate-target-lang">翻訳先の言語 / Target Language</label>
+    <select id="translate-target-lang" class="tr-select" onchange="onTranslateLangChange(this.value)">
+      <option value="ja">日本語 (Japanese)</option>
+      <option value="en">English</option>
+      <option value="zh-CN">中文 (简体)</option>
+      <option value="zh-TW">中文 (繁體)</option>
+      <option value="ko">한국어 (Korean)</option>
+      <option value="es">Español</option>
+      <option value="fr">Français</option>
+      <option value="de">Deutsch</option>
+      <option value="pt">Português</option>
+      <option value="ru">Русский</option>
+      <option value="it">Italiano</option>
+      <option value="ar">العربية</option>
+      <option value="hi">हिन्दी</option>
+      <option value="th">ภาษาไทย</option>
+      <option value="vi">Tiếng Việt</option>
+      <option value="id">Bahasa Indonesia</option>
+    </select>
+    <div id="translate-status" class="tr-status">原文を表示中</div>
+    <div class="tr-actions">
+      <button type="button" class="tr-btn-primary" id="tr-run-btn" onclick="translateCurrentPage()">このページを翻訳</button>
+      <button type="button" class="tr-btn-ghost" id="tr-restore-btn" onclick="restoreCurrentPageTranslation()" disabled>原文に戻す</button>
+    </div>
+  </div>
+</div>
+
+<!-- サイト別カスタム CSS / JS（ミニ・ユーザースクリプト）パネル -->
+<div id="userscript-panel">
+  <div class="ext-panel-header" style="justify-content:space-between;">
+    <span style="display:flex;align-items:center;gap:8px;">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+      カスタム CSS / JS
+    </span>
+    <button type="button" class="panel-close-btn" onclick="closeAllPanels()" title="閉じる" aria-label="閉じる"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+  </div>
+  <div class="mo-divider"></div>
+  <div class="us-scroll">
+    <div class="us-section-label">定番プリセット（1クリック追加）</div>
+    <div class="us-presets" id="us-presets">
+      <button type="button" class="us-preset-chip" onclick="addUserscriptPreset('font_boost')">文字サイズ +15%</button>
+      <button type="button" class="us-preset-chip" onclick="addUserscriptPreset('unstick_header')">固定ヘッダー解除</button>
+      <button type="button" class="us-preset-chip" onclick="addUserscriptPreset('unlock_copy')">コピー禁止解除</button>
+      <button type="button" class="us-preset-chip" onclick="addUserscriptPreset('dark_filter')">簡易ダーク化</button>
+    </div>
+    <div class="us-section-label" style="margin-top:10px;">登録済みルール</div>
+    <div id="us-list" class="us-list"></div>
+    <div class="mo-divider" style="margin:10px 0;"></div>
+    <form id="us-form" class="us-form" onsubmit="saveUserscriptFromForm(event)">
+      <input type="hidden" id="us-edit-id" value="">
+      <div class="us-form-row">
+        <input type="text" id="us-name" class="us-input" placeholder="ルール名（例: 余白を広げる）" maxlength="40" required>
+        <div class="us-type-seg" id="us-type-seg">
+          <button type="button" data-type="css" class="active" onclick="setUserscriptFormType('css')">CSS</button>
+          <button type="button" data-type="js" onclick="setUserscriptFormType('js')">JS</button>
+        </div>
+      </div>
+      <input type="text" id="us-host" class="us-input" placeholder="対象ドメイン（例: example.com / * で全サイト）" autocomplete="off" spellcheck="false">
+      <textarea id="us-code" class="us-textarea" rows="4" placeholder="CSS または JavaScript を入力…" spellcheck="false" required></textarea>
+      <div class="us-form-actions">
+        <button type="button" class="tr-btn-ghost" id="us-cancel-btn" onclick="resetUserscriptForm()" style="display:none;">キャンセル</button>
+        <button type="submit" class="tr-btn-primary" id="us-save-btn">保存して適用</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ページ内検索バー（Chrome風） -->
+<div id="find-bar" role="search" aria-label="ページ内を検索">
+  <input type="text" id="find-input" placeholder="ページ内を検索..." autocomplete="off" spellcheck="false"
+         oninput="tcFindRun(this.value)" onkeydown="tcFindKey(event)">
+  <span id="find-count">0/0</span>
+  <button type="button" class="find-btn" onclick="tcFindStep(-1)" title="前を検索 (Shift+Enter)" aria-label="前を検索">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+  </button>
+  <button type="button" class="find-btn" onclick="tcFindStep(1)" title="次を検索 (Enter)" aria-label="次を検索">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+  </button>
+  <button type="button" class="find-btn" onclick="tcFindClose()" title="閉じる (Esc)" aria-label="検索を閉じる">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+  </button>
+</div>
+
+<!-- サイト別設定パネル（アドレスバー横から開く） -->
+<div id="site-panel">
+  <div class="ext-panel-header" style="justify-content:space-between;">
+    <span style="display:flex;align-items:center;gap:8px;min-width:0;">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+      <span id="site-panel-host" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">サイト設定</span>
+    </span>
+    <button type="button" class="panel-close-btn" onclick="closeAllPanels()" title="閉じる" aria-label="閉じる"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+  </div>
+  <div class="mo-divider"></div>
+  <button type="button" class="ext-row" id="site-adblock-row" onclick="toggleSiteAdblock()">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+    <span class="ext-row-name">このサイトで広告ブロック</span>
+    <span class="ext-switch" id="site-adblock-switch"></span>
+  </button>
+  <div class="site-ua-section">
+    <div class="site-ua-label">表示モード（PC / スマホ）</div>
+    <div class="ck-seg" id="site-ua-seg">
+      <button type="button" data-ua="auto" onclick="setSiteUaMode('auto')">自動</button>
+      <button type="button" data-ua="desktop" onclick="setSiteUaMode('desktop')">PC版</button>
+      <button type="button" data-ua="mobile" onclick="setSiteUaMode('mobile')">スマホ版</button>
+    </div>
+  </div>
+  <div class="mo-divider"></div>
+  <button type="button" class="ext-row" id="site-userscript-btn" data-panel-toggle="userscript" onclick="event.stopPropagation();openUserscriptPanel(true)">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+    <span class="ext-row-name">このサイトのカスタム CSS / JS</span>
+  </button>
+  <button type="button" class="ext-row" id="site-clear-cookie-btn" onclick="deleteCookiesForSite()">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+    <span class="ext-row-name">このサイトのCookieを削除</span>
+  </button>
+</div>
+
+<!-- Cookieパネル（サイト別に保存する/しないを選ぶ） -->
+<div id="cookie-panel">
+  <div class="ext-panel-header" style="justify-content:space-between;">
+    <span style="display:flex;align-items:center;gap:8px;">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a4 4 0 0 0 5 5 4 4 0 0 0 4.8 4.8z"/><circle cx="8.5" cy="12" r="1"/><circle cx="12" cy="16" r="1"/><circle cx="14" cy="11" r="1"/></svg>
+      Cookie
+    </span>
+    <button type="button" class="panel-close-btn" onclick="closeAllPanels()" title="閉じる" aria-label="閉じる"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+  </div>
+  <div class="mo-divider"></div>
+  <div class="ck-site" id="ck-site">（サイト未表示）</div>
+  <div class="ck-count" id="ck-count"></div>
+  <div class="ck-seg" id="ck-seg">
+    <button type="button" data-mode="save" onclick="setCookieModeForSite('save')">保存する</button>
+    <button type="button" data-mode="session" onclick="setCookieModeForSite('session')">保存しない</button>
+    <button type="button" data-mode="default" onclick="setCookieModeForSite(null)">既定に従う</button>
+  </div>
+  <div class="ck-note" id="ck-note"></div>
+  <button class="ext-row" onclick="deleteCookiesForSite()" title="このサイトのCookieを削除">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+    <span class="ext-row-name">このサイトのCookieを削除</span>
+  </button>
+  <div class="ext-panel-note">「保存しない」はブラウザを閉じると削除されます。既定の動作は設定ページで変更できます。</div>
+</div>
+
+<!-- その他メニュー -->
+<div id="more-options-panel">
+  <div class="mo-quick-row">
+    <button type="button" class="mo-quick" onclick="reloadTab();closeAllPanels()" title="ページを更新">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+      <span>更新</span>
+    </button>
+    <button type="button" class="mo-quick" data-panel-toggle="bookmark" onclick="event.stopPropagation();openSinglePanel('bookmark')" title="ブックマーク一覧">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+      <span>ブックマーク</span>
+    </button>
+    <button type="button" class="mo-quick" data-panel-toggle="history" onclick="event.stopPropagation();openSinglePanel('history')" title="履歴">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      <span>履歴</span>
+    </button>
+    <button type="button" class="mo-quick" onclick="goHome();closeAllPanels()" title="ホームに戻る">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+      <span>ホーム</span>
+    </button>
+  </div>
+
+  <div class="mo-zoom-row">
+    <span class="mo-zoom-label">ズーム</span>
+    <div class="mo-zoom-controls">
+      <button type="button" class="zoom-btn" onclick="adjustZoom(-10);event.stopPropagation()" title="縮小" aria-label="縮小">−</button>
+      <span id="zoom-level-display">100%</span>
+      <button type="button" class="zoom-btn" onclick="adjustZoom(10);event.stopPropagation()" title="拡大" aria-label="拡大">＋</button>
+      <span class="mo-zoom-sep"></span>
+      <button type="button" class="zoom-btn mo-fs-btn" onclick="toggleFullscreen();closeAllPanels()" title="フルスクリーン" aria-label="フルスクリーン">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="mo-section-label">ページ</div>
+  <button type="button" class="mo-item" onclick="closeAllPanels();tcFindOpen()">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    <span class="mo-item-text">ページ内を検索</span>
+    <span class="mo-kbd">Ctrl+F</span>
+  </button>
+  <button type="button" class="mo-item" data-panel-toggle="translate" onclick="event.stopPropagation();openSinglePanel('translate')">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8l6 6"/><path d="M4 14l6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="M22 22l-5-10-5 10"/><path d="M14 18h6"/></svg>
+    <span class="mo-item-text">ページを翻訳</span>
+  </button>
+  <button type="button" class="mo-item" data-panel-toggle="bookmark" onclick="addBookmark();closeAllPanels()">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+    <span class="mo-item-text">このページをブックマーク</span>
+  </button>
+  <button type="button" class="mo-item" onclick="closeAllPanels();reopenClosedTab()">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+    <span class="mo-item-text">閉じたタブを復元</span>
+    <span class="mo-kbd">Ctrl+Shift+T</span>
+  </button>
+
+  <div class="mo-divider"></div>
+  <div class="mo-section-label">ツール・設定</div>
+  <button type="button" class="mo-item" data-panel-toggle="userscript" onclick="event.stopPropagation();openUserscriptPanel()">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+    <span class="mo-item-text">カスタム CSS / JS</span>
+  </button>
+  <button type="button" class="mo-item" data-panel-toggle="cookie" onclick="event.stopPropagation();openSinglePanel('cookie')">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a4 4 0 0 0 5 5 4 4 0 0 0 4.8 4.8z"/><circle cx="8.5" cy="12" r="1"/><circle cx="12" cy="16" r="1"/><circle cx="14" cy="11" r="1"/></svg>
+    <span class="mo-item-text">Cookie 設定</span>
+  </button>
+  <div class="mo-devtools-row">
+    <button type="button" class="mo-dev-btn" onclick="toggleLogPanel();closeAllPanels()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      Console
+    </button>
+    <button type="button" class="mo-dev-btn" onclick="toggleElementsPanel();closeAllPanels()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+      Elements
+    </button>
+  </div>
+
+  <div class="mo-divider"></div>
+  <button type="button" class="mo-item" onclick="event.stopPropagation();openSinglePanel('account')">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+    <span class="mo-item-text">アカウント</span>
+  </button>
+  <button type="button" class="mo-item" onclick="hideUI();closeAllPanels()">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+    <span class="mo-item-text">UIを隠す</span>
+  </button>
+</div>
+
+<!-- アカウントドロップダウン（go.html用） -->
+<div id="go-account-menu">
+  <div style="padding:14px 16px 10px;border-bottom:1px solid var(--border);">
+    <div style="font-size:14px;font-weight:600;color:var(--text)" id="go-dd-name">ゲスト</div>
+    <div style="font-size:12px;color:var(--muted)" id="go-dd-role">ログインしていません</div>
+  </div>
+  <div id="go-dd-loggedin" style="display:none">
+    <div onclick="goToHome()" style="display:flex;align-items:center;gap:10px;padding:12px 16px;font-size:14px;color:var(--muted);cursor:pointer;transition:background 0.1s" onmouseover="this.style.background='var(--surface3)'" onmouseout="this.style.background=''">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+      ホームへ戻る
+    </div>
+    <div onclick="doGoLogout()" style="display:flex;align-items:center;gap:10px;padding:12px 16px;font-size:14px;color:#f28b82;cursor:pointer;transition:background 0.1s" onmouseover="this.style.background='rgba(242,139,130,0.08)'" onmouseout="this.style.background=''">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+      ログアウト
+    </div>
+  </div>
+  <div id="go-dd-loggedout">
+    <div onclick="goToHome()" style="display:flex;align-items:center;gap:10px;padding:12px 16px;font-size:14px;color:var(--muted);cursor:pointer" onmouseover="this.style.background='var(--surface3)'" onmouseout="this.style.background=''">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+      ログイン
+    </div>
+  </div>
+</div>
+
+<!-- ======= ワークスペース（プロファイル）パネル ======= -->
+<div id="tab-group-panel" role="dialog" aria-label="ワークスペース">
+  <div class="tg-panel-head">
+    <span class="tg-panel-title">ワークスペース</span>
+    <button type="button" class="tg-close-btn" onclick="closeTabGroupPanel()" aria-label="閉じる">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </div>
+  <div id="tg-list" class="tg-list"></div>
+  <div class="tg-move-row" id="tg-theme-row">
+    <span class="tg-move-label">このスペースのテーマ</span>
+    <select id="tg-theme-select" class="tg-move-select" onchange="setActiveWorkspaceTheme(this.value)">
+      <option value="">全体設定に合わせる</option>
+      <option value="dark">ダーク</option>
+      <option value="light">ホワイト</option>
+      <option value="custom">カスタム</option>
+    </select>
+  </div>
+  <div class="tg-move-row" id="tg-move-row">
+    <span class="tg-move-label">現在のタブを移動</span>
+    <select id="tg-move-select" class="tg-move-select" onchange="moveActiveTabToGroup(this.value)"></select>
+  </div>
+  <div class="tg-create-box">
+    <input type="text" id="tg-new-name" class="tg-input" placeholder="新しいワークスペース名…" maxlength="24" onkeydown="if(event.key==='Enter'){event.preventDefault();createTabGroupFromInput();}">
+    <div class="tg-colors" id="tg-color-picker"></div>
+    <button type="button" class="tg-create-btn" onclick="createTabGroupFromInput()">ワークスペースを作成</button>
+  </div>
+  <div class="tg-cg-quick">
+    <button type="button" class="tg-cg-quick-btn" onclick="addActiveTabToNewChromeGroup()">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><line x1="17.5" y1="14" x2="17.5" y2="21"/><line x1="14" y1="17.5" x2="21" y2="17.5"/></svg>
+      現在のタブをChromeグループに追加
+    </button>
+  </div>
+</div>
+
+<!-- ======= Chrome 風インラインタブグループ編集ポップオーバー ======= -->
+<div id="cg-editor-popover" role="dialog" aria-label="タブグループ編集">
+  <input type="text" id="cg-editor-title" class="cg-ed-input" placeholder="このグループに名前を付ける" maxlength="24">
+  <div id="cg-editor-colors" class="cg-ed-colors"></div>
+  <div class="cg-ed-sep"></div>
+  <button type="button" class="cg-ed-item" id="cg-ed-new-tab">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    グループ内に新しいタブ
+  </button>
+  <button type="button" class="cg-ed-item" id="cg-ed-ungroup">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+    グループを解除
+  </button>
+  <button type="button" class="cg-ed-item danger" id="cg-ed-close">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    グループを閉じる
+  </button>
+</div>
+
+<!-- ======= Chrome 風タブ右クリックメニュー ======= -->
+<div id="tab-ctx-menu" role="menu" aria-label="タブメニュー"></div>
+
+<!-- DevTools（Console + Elements 統合パネル。DOM は devtools.js が構築する） -->
+<div id="dt-panel"></div>
+
+<!-- ズームポップアップ -->
+<div id="zoom-popup"></div>
+
+<!-- ショートカット編集モーダル（新規タブ用） -->
+<div id="nt-shortcut-modal" onclick="closeNtShortcutModal(event)">
+  <div class="nt-sc-box">
+    <div class="nt-sc-head">
+      <span id="nt-sc-title">ショートカットを追加</span>
+      <button type="button" class="panel-close-btn" onclick="closeNtShortcutModal()" title="閉じる" aria-label="閉じる"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div>
+    <form onsubmit="saveNtShortcutModal(event)">
+      <label class="nt-sc-label" for="nt-sc-name">名前</label>
+      <input class="nt-sc-input" id="nt-sc-name" type="text" maxlength="24" placeholder="例: YouTube" autocomplete="off">
+      <label class="nt-sc-label" for="nt-sc-url">URL</label>
+      <input class="nt-sc-input" id="nt-sc-url" type="text" placeholder="https://example.com" autocomplete="off" required>
+      <div class="nt-sc-err" id="nt-sc-err"></div>
+      <div class="nt-sc-actions">
+        <button type="button" class="nt-sc-btn-danger" id="nt-sc-del" onclick="deleteNtShortcutModal()" style="display:none;">削除</button>
+        <div class="nt-sc-actions-right">
+          <button type="button" class="nt-sc-btn-ghost" onclick="closeNtShortcutModal()">キャンセル</button>
+          <button type="submit" class="nt-sc-btn-primary">保存</button>
+        </div>
+      </div>
+      <div class="nt-sc-reset-row" id="nt-sc-reset-row" style="display:none;">
+        <button type="button" class="nt-sc-reset-btn" onclick="resetNtShortcutsModal()">初期状態に戻す</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="/worksheets/shortcuts.js"></script>
+<script src="/worksheets/adblock-rules.js"></script>
+<script src="/worksheets/devtools.js"></script>
+<script src="/worksheets/go.js"></script>
+</body>
+</html>

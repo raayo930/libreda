@@ -1,0 +1,1106 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Libreda V1 - Settings</title>
+<link rel="icon" type="image/svg+xml" href="/worksheets/libreda-icon.svg">
+<script src="/worksheets/prefs.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --bg: #202124;
+  --sidebar-bg: #202124;
+  --surface: #292a2d;
+  --surface2: #35363a;
+  --border: rgba(255,255,255,0.09);
+  --border-hover: rgba(255,255,255,0.18);
+  --text: #e8eaed;
+  --muted: #9aa0a6;
+  --active-bg: #35363a;
+  --active-border: rgba(255,255,255,0.14);
+}
+
+body {
+  min-height: 100vh;
+  background-color: var(--bg);
+  font-family: 'Inter', sans-serif;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+}
+
+/* ナビ */
+nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 28px;
+  height: 56px;
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  z-index: 100;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.nav-left { display: flex; align-items: center; gap: 10px; }
+
+.nav-logo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.version-badge {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px 8px;
+}
+
+.nav-right { display: flex; align-items: center; gap: 4px; }
+
+.nav-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+  text-decoration: none;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-family: 'Inter', sans-serif;
+  transition: color 0.15s, background 0.15s;
+}
+.nav-btn:hover { color: var(--text); background: var(--surface); }
+.nav-btn.active { color: var(--text); background: var(--surface); border: 1px solid var(--border); }
+
+/* レイアウト */
+.layout {
+  display: flex;
+  margin-top: 56px;
+  min-height: calc(100vh - 56px);
+}
+
+/* サイドバー */
+.sidebar {
+  width: 260px;
+  flex-shrink: 0;
+  padding: 16px 12px;
+  border-right: 1px solid var(--border);
+  background-color: var(--sidebar-bg);
+  position: sticky;
+  top: 56px;
+  height: calc(100vh - 56px);
+  overflow-y: auto;
+}
+
+.filter-input {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px 8px 34px;
+  font-size: 13px;
+  color: var(--text);
+  font-family: 'Inter', sans-serif;
+  outline: none;
+  margin-bottom: 12px;
+  position: relative;
+}
+.filter-input::placeholder { color: var(--muted); }
+.filter-input:focus { border-color: var(--border-hover); }
+
+.filter-wrap {
+  position: relative;
+  margin-bottom: 12px;
+}
+.filter-wrap svg {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+  transition: background 0.15s, color 0.15s;
+  user-select: none;
+}
+.nav-item:hover { background: var(--surface); color: var(--text); }
+.nav-item.active {
+  background: var(--active-bg);
+  color: var(--text);
+  border: 1px solid var(--active-border);
+}
+
+/* コンテンツ */
+.content {
+  flex: 1;
+  padding: 32px 40px;
+  background-color: var(--bg);
+  overflow-y: auto;
+}
+
+.section-title {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 20px;
+}
+
+/* 設定カード */
+.setting-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px 22px;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  transition: border-color 0.15s;
+}
+.setting-card:hover { border-color: var(--border-hover); }
+.setting-card.disabled { opacity: 0.45; pointer-events: none; }
+
+.setting-info { flex: 1; }
+.setting-label {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+.setting-desc {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+/* トグル */
+.toggle {
+  position: relative;
+  width: 48px;
+  height: 26px;
+  flex-shrink: 0;
+}
+.toggle input { opacity: 0; width: 0; height: 0; }
+.toggle-track {
+  position: absolute;
+  inset: 0;
+  background: var(--surface2);
+  border: 1px solid var(--border-hover);
+  border-radius: 99px;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+.toggle input:checked + .toggle-track { background: var(--accent, #4a79ff); border-color: var(--accent, #4a79ff); }
+.toggle-track::after {
+  content: '';
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  left: 3px;
+  top: 3px;
+  background: #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+  transition: transform 0.2s;
+}
+.toggle input:checked + .toggle-track::after { transform: translateX(22px); }
+
+/* セレクト */
+.styled-select {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 32px 8px 12px;
+  font-size: 14px;
+  color: var(--text);
+  font-family: 'Inter', sans-serif;
+  outline: none;
+  cursor: pointer;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238892a4' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  min-width: 180px;
+  transition: border-color 0.15s;
+}
+.styled-select:focus { border-color: var(--border-hover); }
+.styled-select option { background: var(--surface); color: var(--text); }
+
+/* テキスト入力 */
+.styled-input {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 14px;
+  color: var(--text);
+  font-family: 'Inter', sans-serif;
+  outline: none;
+  min-width: 200px;
+  transition: border-color 0.15s;
+}
+.styled-input:focus { border-color: var(--border-hover); }
+.styled-input::placeholder { color: var(--muted); }
+
+/* 保存ボタン */
+.save-btn {
+  background: var(--surface2);
+  border: 1px solid var(--border-hover);
+  border-radius: 7px;
+  padding: 7px 16px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+  font-family: 'Inter', sans-serif;
+  transition: background 0.15s, border-color 0.15s;
+  margin-top: 8px;
+}
+.save-btn:hover { background: var(--active-bg); border-color: var(--accent, var(--border-hover)); }
+
+.setting-control {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* セクション区切り */
+.section-gap { height: 24px; }
+
+/* トースト */
+.toast {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  background: var(--surface2);
+  border: 1px solid var(--border-hover);
+  border-radius: 10px;
+  padding: 12px 20px;
+  font-size: 14px;
+  color: var(--text);
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 0.2s, transform 0.2s;
+  z-index: 999;
+  pointer-events: none;
+}
+.toast.show { opacity: 1; transform: translateY(0); }
+
+/* iPadOS / iOS ホーム画面追加（PWA standalone）時のステータスバー被り防止 */
+:root { --safe-top: env(safe-area-inset-top, 0px); }
+@media (display-mode: standalone) {
+  @supports (-webkit-touch-callout: none) {
+    :root { --safe-top: max(env(safe-area-inset-top, 0px), 24px); }
+  }
+}
+nav {
+  padding-top: var(--safe-top);
+  height: calc(56px + var(--safe-top));
+}
+.layout {
+  margin-top: calc(56px + var(--safe-top));
+  min-height: calc(100dvh - 56px - var(--safe-top));
+}
+
+/* ── スマートフォン向けレスポンシブ最適化 ── */
+@media (max-width: 768px) {
+  nav {
+    padding: var(--safe-top) 12px 0;
+    height: calc(52px + var(--safe-top));
+  }
+  .nav-logo { font-size: 15px; gap: 6px; }
+  .version-badge { font-size: 10px; padding: 1px 6px; }
+  .nav-right { gap: 2px; overflow-x: auto; scrollbar-width: none; }
+  .nav-right::-webkit-scrollbar { display: none; }
+  .nav-btn { padding: 6px 9px; font-size: 12.5px; gap: 4px; white-space: nowrap; }
+
+  .layout {
+    flex-direction: column;
+    margin-top: calc(52px + env(safe-area-inset-top, 0px));
+    min-height: calc(100dvh - 52px - env(safe-area-inset-top, 0px));
+  }
+  .sidebar {
+    width: 100%;
+    height: auto;
+    position: sticky;
+    top: calc(52px + env(safe-area-inset-top, 0px));
+    z-index: 50;
+    padding: 10px 12px;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    background-image: none;
+    background-color: rgba(14, 17, 23, 0.94);
+    backdrop-filter: blur(10px);
+  }
+  .sidebar::-webkit-scrollbar { display: none; }
+  .filter-wrap { display: none; }
+  .nav-item {
+    flex-shrink: 0;
+    padding: 8px 12px;
+    border-radius: 999px;
+    font-size: 13px;
+    gap: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    white-space: nowrap;
+  }
+  .nav-item.active {
+    background: var(--active-bg);
+    border-color: #5b8fff;
+    color: #fff;
+  }
+
+  .content {
+    padding: 20px 16px calc(36px + env(safe-area-inset-bottom, 0px));
+  }
+  .section-title {
+    font-size: 19px;
+    margin-bottom: 14px;
+  }
+  .setting-card {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 16px;
+    gap: 12px;
+  }
+  /* トグルスイッチ単体のカードだけは横並びを維持して押しやすくする */
+  .setting-card:has(> .toggle) {
+    flex-direction: row;
+    align-items: center;
+  }
+  .setting-control {
+    align-items: stretch;
+    width: 100%;
+  }
+  .styled-select,
+  .styled-input,
+  .filter-input {
+    width: 100%;
+    min-width: 0;
+    font-size: 16px !important;
+    min-height: 42px;
+  }
+  .save-btn {
+    width: 100%;
+    min-height: 40px;
+    font-size: 14px;
+  }
+  .toast {
+    left: 16px;
+    right: 16px;
+    bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+    text-align: center;
+  }
+}
+@media (max-width: 400px) {
+  .version-badge { display: none; }
+  .nav-btn svg { display: none; }
+}
+</style>
+</head>
+<body>
+<!-- ナビ -->
+<nav>
+  <div class="nav-left">
+    <a href="../index.html" class="nav-logo">
+      <img src="/worksheets/libreda-icon.svg" alt="Libreda V1" width="22" height="22" style="border-radius:6px;display:block;">
+      Libreda V1
+    </a>
+    <span class="version-badge" id="version-badge">v1.0</span>
+  </div>
+  <div class="nav-right">
+    <a href="../index.html" class="nav-btn">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+      Home
+    </a>
+    <a href="news.html" class="nav-btn">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8z"/></svg>
+      News
+    </a>
+    <a href="settings.html" class="nav-btn active">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06-.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      Settings
+    </a>
+  </div>
+</nav>
+
+<div class="layout">
+  <!-- サイドバー -->
+  <aside class="sidebar">
+    <div class="filter-wrap">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="text" class="filter-input" placeholder="Filter settings" oninput="filterNav(this.value)">
+    </div>
+
+    <div class="nav-item active" onclick="showSection('privacy', this)" id="nav-privacy">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      ページ離脱確認
+    </div>
+    <div class="nav-item" onclick="showSection('cookie', this)" id="nav-cookie">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a4 4 0 0 0 5 5 4 4 0 0 0 4.8 4.8z"/><circle cx="8.5" cy="12" r="1"/><circle cx="12" cy="16" r="1"/><circle cx="14" cy="11" r="1"/></svg>
+      Cookie
+    </div>
+    <div class="nav-item" onclick="showSection('search', this)" id="nav-search">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      検索エンジン
+    </div>
+    <div class="nav-item" onclick="showSection('cloak', this)" id="nav-cloak">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 9h6M9 12h6M9 15h4"/></svg>
+      タブ偽装
+    </div>
+    <div class="nav-item" onclick="showSection('theme', this)" id="nav-theme">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+      テーマ
+    </div>
+    <div class="nav-item" onclick="showSection('advanced', this)" id="nav-advanced">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+      パニックボタン
+    </div>
+  </aside>
+
+  <!-- コンテンツ -->
+  <main class="content">
+
+    <!-- ページ離脱確認 -->
+    <div id="section-privacy" class="section">
+      <div class="section-title">Privacy</div>
+
+      <div class="setting-card">
+        <div class="setting-info">
+          <div class="setting-label">ページ離脱時に確認を表示</div>
+          <div class="setting-desc">ページを離れるときに確認ダイアログを表示します。</div>
+        </div>
+        <label class="toggle">
+          <input type="checkbox" id="onbeforeunload" onchange="saveToggle('onbeforeunload', this.checked)">
+          <div class="toggle-track"></div>
+        </label>
+      </div>
+    </div>
+
+    <!-- Cookie -->
+    <div id="section-cookie" class="section" style="display:none">
+      <div class="section-title">Cookie</div>
+
+      <div class="setting-card">
+        <div class="setting-info">
+          <div class="setting-label">既定の保存方法</div>
+          <div class="setting-desc">サイト別の指定がないサイトのCookie（ログイン状態など）をどう扱うかを決めます。「保存しない」にすると、ブラウザを閉じたあとの最初の起動時にCookieが削除されます。ログイン中は「保存する」サイトのCookieがアカウントにも同期されます。</div>
+        </div>
+        <div class="setting-control">
+          <select class="styled-select" id="ck-default" onchange="ckSetDefault(this.value)">
+            <option value="save">保存する</option>
+            <option value="session">保存しない（閉じると削除）</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="setting-card" style="flex-direction:column;align-items:stretch;gap:12px">
+        <div class="setting-info">
+          <div class="setting-label">サイト別の設定</div>
+          <div class="setting-desc">サイトごとに「保存する / 保存しない」を選べます。ブラウザ画面の「その他」→「Cookie」からも、開いているサイトに対して変更できます。</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <input type="text" class="styled-input" id="ck-new-site" placeholder="example.com" style="flex:1;min-width:160px">
+          <select class="styled-select" id="ck-new-mode">
+            <option value="save">保存する</option>
+            <option value="session">保存しない</option>
+          </select>
+          <button class="save-btn" onclick="ckAddSite()">追加</button>
+        </div>
+        <div id="ck-sites" style="display:flex;flex-direction:column;gap:6px"></div>
+      </div>
+
+      <div class="setting-card">
+        <div class="setting-info">
+          <div class="setting-label">すべてのCookieを削除</div>
+          <div class="setting-desc">この端末に保存されているプロキシ経由のCookieをすべて削除します（各サイトのログインが解除されます）。</div>
+        </div>
+        <div class="setting-control">
+          <button class="save-btn" onclick="ckDeleteAll()">削除</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 検索エンジン -->
+    <div id="section-search" class="section" style="display:none">
+      <div class="section-title">検索エンジン</div>
+
+      <div class="setting-card">
+        <div class="setting-info">
+          <div class="setting-label">検索エンジン</div>
+          <div class="setting-desc">URLでない入力をした際に使用する検索エンジンを選択します。</div>
+        </div>
+        <div class="setting-control">
+          <select class="styled-select" id="searchengine" onchange="saveSearchEngine()">
+            <option value="duckduckgo">DuckDuckGo</option>
+            <option value="google">Google</option>
+            <option value="bing">Bing</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- タブ偽装 -->
+    <div id="section-cloak" class="section" style="display:none">
+      <div class="section-title">タブ偽装</div>
+
+      <div class="setting-card">
+        <div class="setting-info">
+          <div class="setting-label">プリセット</div>
+          <div class="setting-desc">選ぶだけでブラウザタブのアイコンとタイトルをまとめて偽装します（全ページに反映）。</div>
+        </div>
+        <div class="setting-control">
+          <select class="styled-select" id="favicon" onchange="applyCloakPreset(this.value)">
+            <option value="default">デフォルト (Libreda V1)</option>
+            <option value="google">Google</option>
+            <option value="gmail">Gmail</option>
+            <option value="classroom">Google Classroom</option>
+            <option value="drive">Google ドライブ</option>
+            <option value="wikipedia">Wikipedia</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="setting-card">
+        <div class="setting-info">
+          <div class="setting-label">ファビコン URL</div>
+          <div class="setting-desc">任意の画像URLを入力してカスタムアイコンを設定します（空欄でプリセット/既定を使用）。</div>
+        </div>
+        <div class="setting-control">
+          <input type="text" class="styled-input" id="faviconurl" placeholder="https://example.com/favicon.ico">
+          <button class="save-btn" onclick="saveCloakSettings()">保存</button>
+        </div>
+      </div>
+
+      <div class="setting-card">
+        <div class="setting-info">
+          <div class="setting-label">サイト名</div>
+          <div class="setting-desc">ブラウザタブに表示されるタイトルを変更します。</div>
+        </div>
+        <div class="setting-control">
+          <input type="text" class="styled-input" id="site-name" placeholder="例: ホーム - Classroom">
+          <button class="save-btn" onclick="saveCloakSettings()">保存</button>
+        </div>
+      </div>
+
+      <div class="setting-card">
+        <div class="setting-info">
+          <div class="setting-label">タブ偽装をリセット</div>
+          <div class="setting-desc">タイトルとアイコンを Libreda V1 の初期状態に戻します。</div>
+        </div>
+        <div class="setting-control">
+          <button class="save-btn" onclick="resetCloakSettings()">リセット</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- テーマ -->
+    <div id="section-theme" class="section" style="display:none">
+      <div class="section-title">テーマ</div>
+
+      <div class="setting-card">
+        <div class="setting-info">
+          <div class="setting-label">配色テーマ</div>
+          <div class="setting-desc">ホーム・ブラウザ・設定画面全体の配色を選択します。「カスタム」で色を自由に調整できます。</div>
+        </div>
+        <div class="setting-control">
+          <select class="styled-select" id="go-theme-select" onchange="saveGoTheme()">
+            <option value="dark">ダーク</option>
+            <option value="light">ホワイト</option>
+            <option value="system">システム同期</option>
+            <option value="custom">カスタム（自分で調整）</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="setting-card" id="custom-theme-card" style="display:none;flex-direction:column;align-items:stretch;gap:14px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+          <div class="setting-info">
+            <div class="setting-label">カスタムカラー調整</div>
+            <div class="setting-desc">背景・バー・アクセント・文字の色を変更すると即座に反映されます。</div>
+          </div>
+          <button class="save-btn" type="button" onclick="resetCustomTheme()">初期値に戻す</button>
+        </div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap" id="custom-preset-row">
+          <button type="button" class="save-btn" onclick="applyCustomPreset('midnight')">ミッドナイト</button>
+          <button type="button" class="save-btn" onclick="applyCustomPreset('forest')">ディープグリーン</button>
+          <button type="button" class="save-btn" onclick="applyCustomPreset('warm')">ウォームライト</button>
+          <button type="button" class="save-btn" onclick="applyCustomPreset('mono')">モノクロ</button>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px">
+          <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface2);cursor:pointer">
+            <div>
+              <div style="font-size:12px;font-weight:600">背景</div>
+              <div id="ct-bg-hex" style="font-size:11px;color:var(--muted);font-family:monospace">#1c1e24</div>
+            </div>
+            <input type="color" id="ct-bg" oninput="onCustomColorInput()" style="width:32px;height:28px;border:none;background:none;cursor:pointer">
+          </label>
+          <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface2);cursor:pointer">
+            <div>
+              <div style="font-size:12px;font-weight:600">バー・カード</div>
+              <div id="ct-surface-hex" style="font-size:11px;color:var(--muted);font-family:monospace">#262932</div>
+            </div>
+            <input type="color" id="ct-surface" oninput="onCustomColorInput()" style="width:32px;height:28px;border:none;background:none;cursor:pointer">
+          </label>
+          <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface2);cursor:pointer">
+            <div>
+              <div style="font-size:12px;font-weight:600">アクセント</div>
+              <div id="ct-accent-hex" style="font-size:11px;color:var(--muted);font-family:monospace">#8ab4f8</div>
+            </div>
+            <input type="color" id="ct-accent" oninput="onCustomColorInput()" style="width:32px;height:28px;border:none;background:none;cursor:pointer">
+          </label>
+          <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface2);cursor:pointer">
+            <div>
+              <div style="font-size:12px;font-weight:600">文字</div>
+              <div id="ct-text-hex" style="font-size:11px;color:var(--muted);font-family:monospace">#e8eaed</div>
+            </div>
+            <input type="color" id="ct-text" oninput="onCustomColorInput()" style="width:32px;height:28px;border:none;background:none;cursor:pointer">
+          </label>
+        </div>
+
+        <div id="custom-mini-preview" style="border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--bg)">
+          <div style="display:flex;align-items:center;gap:6px;padding:6px 10px;background:var(--ts-bg,var(--bg));border-bottom:1px solid var(--border)">
+            <span style="padding:3px 10px;border-radius:6px;font-size:11px;font-weight:500;background:var(--bg);color:var(--text)">Libreda V1</span>
+            <span style="padding:3px 10px;border-radius:6px;font-size:11px;color:var(--muted)">新しいタブ</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--surface)">
+            <div style="flex:1;height:24px;border-radius:999px;background:var(--surface2);display:flex;align-items:center;padding:0 10px;font-size:11px;color:var(--muted)">Search DuckDuckGo or type URL</div>
+            <span style="width:18px;height:18px;border-radius:50%;background:var(--accent);display:inline-block"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="setting-card">
+        <div class="setting-info">
+          <div class="setting-label">プレビュー</div>
+          <div class="setting-desc">現在選択中のテーマです。</div>
+        </div>
+        <div id="theme-preview-badge" style="
+          display:inline-flex;align-items:center;gap:8px;
+          padding:6px 14px;border-radius:8px;font-size:13px;font-weight:500;
+          background:var(--surface2);border:1px solid var(--border);color:var(--text);
+        ">
+          <span id="theme-preview-icon" style="display:inline-flex;align-items:center;"></span>
+          <span id="theme-preview-label">ダーク</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- パニックボタン -->
+    <div id="section-advanced" class="section" style="display:none">
+      <div class="section-title">パニックボタン</div>
+
+      <div class="setting-card">
+        <div class="setting-info">
+          <div class="setting-label">カスタムキー</div>
+          <div class="setting-desc">入力欄をクリックして好きなキーを押すと自動入力されます（空欄で無効化）。</div>
+        </div>
+        <div class="setting-control">
+          <input type="text" class="styled-input" id="keyInput" placeholder="例: Escape / F9" onkeydown="capturePanicKey(event)">
+        </div>
+      </div>
+
+      <div class="setting-card">
+        <div class="setting-info">
+          <div class="setting-label">移動先 URL</div>
+          <div class="setting-desc">パニックキーを押したときに即座に移動するURLを設定します（未設定時は Google Classroom）。</div>
+        </div>
+        <div class="setting-control">
+          <input type="text" class="styled-input" id="urlInput" placeholder="https://classroom.google.com">
+          <button class="save-btn" onclick="savePanic()">保存</button>
+        </div>
+      </div>
+
+      <div class="setting-card">
+        <div class="setting-info">
+          <div class="setting-label">About Blank 自動起動</div>
+          <div class="setting-desc">ホーム・ブラウザを開いたときに自動で about:blank タブ内へ包み、履歴を残りにくくします。</div>
+        </div>
+        <label class="toggle">
+          <input type="checkbox" id="ABC" onchange="saveToggle('ABC', this.checked)">
+          <div class="toggle-track"></div>
+        </label>
+      </div>
+
+      <div class="setting-card">
+        <div class="setting-info">
+          <div class="setting-label">About Blank 移動先</div>
+          <div class="setting-desc">About Blank 起動後に元のタブが移動するURLを設定します（未設定時は Google Classroom）。</div>
+        </div>
+        <div class="setting-control">
+          <input type="text" class="styled-input" id="ABCDirect" placeholder="https://classroom.google.com">
+          <button class="save-btn" onclick="saveABCDirect()">保存</button>
+        </div>
+      </div>
+
+      <div class="setting-card">
+        <div class="setting-info">
+          <div class="setting-label">今すぐ About Blank で開く</div>
+          <div class="setting-desc">手動で Libreda V1 を about:blank タブ内に開きます（ポップアップ許可が必要です）。</div>
+        </div>
+        <div class="setting-control">
+          <button class="save-btn" onclick="launchAboutBlankNow()">開く</button>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<div class="toast" id="toast">保存しました</div>
+
+<script src="/worksheets/account.js"></script>
+
+<script>
+// ---- セクション切替 ----
+function showSection(id, el) {
+  document.querySelectorAll('.section').forEach(s => s.style.display = 'none');
+  document.getElementById('section-' + id).style.display = 'block';
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  el.classList.add('active');
+}
+
+// ---- フィルタ ----
+function filterNav(q) {
+  const lower = q.toLowerCase();
+  document.querySelectorAll('.nav-item').forEach(item => {
+    item.style.display = item.textContent.toLowerCase().includes(lower) ? '' : 'none';
+  });
+}
+
+// ---- 保存ヘルパー ----
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = '✓ ' + (msg || '保存しました');
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+function saveToggle(key, val) {
+  localStorage.setItem(key, val);
+  showToast();
+}
+
+function saveSearchEngine() {
+  const v = document.getElementById('searchengine').value;
+  localStorage.setItem('searchengine', v);
+  if (typeof TC_ACCOUNT !== 'undefined') TC_ACCOUNT.saveEngine(v);
+  showToast('検索エンジンを保存しました');
+}
+
+function capturePanicKey(e) {
+  if (e.key === 'Tab') return;
+  if (e.key === 'Backspace' || e.key === 'Delete') {
+    e.preventDefault();
+    e.target.value = '';
+    return;
+  }
+  if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta') return;
+  e.preventDefault();
+  e.target.value = e.key;
+}
+
+function savePanic() {
+  const key = document.getElementById('keyInput').value.trim();
+  const url = document.getElementById('urlInput').value.trim();
+  if (key) localStorage.setItem('panicKey', key);
+  else localStorage.removeItem('panicKey');
+  if (url) localStorage.setItem('panicURL', url);
+  else localStorage.removeItem('panicURL');
+  showToast('パニックキーを保存しました');
+}
+
+function applyCloakPreset(key) {
+  const presets = (window.TC_PREFS && window.TC_PREFS.CLOAK_PRESETS) || {};
+  const p = presets[key];
+  if (!p || key === 'default') {
+    resetCloakSettings();
+    return;
+  }
+  localStorage.setItem('favicon_preset', key);
+  localStorage.setItem('faviconurl', p.icon);
+  localStorage.setItem('sitename', p.title);
+  const favEl = document.getElementById('faviconurl');
+  const nameEl = document.getElementById('site-name');
+  if (favEl) favEl.value = '';
+  if (nameEl) nameEl.value = p.title;
+  applyCloak();
+  showToast(p.label + ' に偽装しました');
+}
+
+function resetCloakSettings() {
+  if (window.TC_PREFS) window.TC_PREFS.resetCloak();
+  const favSel = document.getElementById('favicon');
+  const favEl = document.getElementById('faviconurl');
+  const nameEl = document.getElementById('site-name');
+  if (favSel) favSel.value = 'default';
+  if (favEl) favEl.value = '';
+  if (nameEl) nameEl.value = '';
+  showToast('タブ偽装をリセットしました');
+}
+
+function saveCloakSettings() {
+  const favurlEl = document.getElementById('faviconurl');
+  const nameEl   = document.getElementById('site-name');
+  const favurl = (favurlEl?.value || '').trim();
+  const name   = (nameEl?.value || '').trim();
+
+  if (favurl) {
+    localStorage.setItem('faviconurl', favurl);
+    localStorage.removeItem('favicon_preset');
+  } else {
+    const presetKey = localStorage.getItem('favicon_preset') || '';
+    const p = window.TC_PREFS && window.TC_PREFS.CLOAK_PRESETS[presetKey];
+    if (p && p.icon) localStorage.setItem('faviconurl', p.icon);
+    else localStorage.removeItem('faviconurl');
+  }
+  if (name) localStorage.setItem('sitename', name);
+  else localStorage.removeItem('sitename');
+  localStorage.removeItem('site-settings');
+
+  applyCloak();
+  showToast('タブ偽装を保存しました');
+}
+
+function syncCustomThemeInputs(cfg) {
+  const map = { bg: 'ct-bg', surface: 'ct-surface', accent: 'ct-accent', text: 'ct-text' };
+  Object.keys(map).forEach((k) => {
+    const inp = document.getElementById(map[k]);
+    const hex = document.getElementById(map[k] + '-hex');
+    if (inp && cfg[k]) inp.value = cfg[k];
+    if (hex && cfg[k]) hex.textContent = cfg[k];
+  });
+}
+
+function onCustomColorInput() {
+  if (!window.TC_PREFS) return;
+  const cfg = {
+    bg: document.getElementById('ct-bg').value,
+    surface: document.getElementById('ct-surface').value,
+    accent: document.getElementById('ct-accent').value,
+    text: document.getElementById('ct-text').value,
+  };
+  const saved = window.TC_PREFS.saveCustomTheme(cfg);
+  syncCustomThemeInputs(saved);
+  localStorage.setItem('go_theme', 'custom');
+  const sel = document.getElementById('go-theme-select');
+  if (sel) sel.value = 'custom';
+  window.TC_PREFS.applyTheme('custom');
+  updateThemePreview('custom');
+}
+
+function applyCustomPreset(key) {
+  if (!window.TC_PREFS || !window.TC_PREFS.CUSTOM_PRESETS[key]) return;
+  const p = window.TC_PREFS.CUSTOM_PRESETS[key];
+  const saved = window.TC_PREFS.saveCustomTheme(p);
+  syncCustomThemeInputs(saved);
+  localStorage.setItem('go_theme', 'custom');
+  window.TC_PREFS.applyTheme('custom');
+  updateThemePreview('custom');
+  showToast(p.label + ' を適用しました');
+}
+
+function resetCustomTheme() {
+  if (!window.TC_PREFS) return;
+  const saved = window.TC_PREFS.saveCustomTheme(window.TC_PREFS.DEFAULT_CUSTOM);
+  syncCustomThemeInputs(saved);
+  window.TC_PREFS.applyTheme('custom');
+  showToast('カスタムカラーを初期値に戻しました');
+}
+
+function saveGoTheme() {
+  const sel = document.getElementById('go-theme-select');
+  if (!sel) return;
+  const mode = sel.value; // 'dark' | 'light' | 'system' | 'custom'
+  localStorage.setItem('go_theme', mode);
+  if (window.TC_PREFS) window.TC_PREFS.applyTheme(mode);
+  updateThemePreview(mode);
+  showToast('テーマを保存しました');
+}
+
+function updateThemePreview(mode) {
+  const icon  = document.getElementById('theme-preview-icon');
+  const label = document.getElementById('theme-preview-label');
+  const customCard = document.getElementById('custom-theme-card');
+  if (customCard) customCard.style.display = mode === 'custom' ? 'flex' : 'none';
+  if (!icon || !label) return;
+  const map = {
+    dark: ['<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>', 'ダーク'],
+    light: ['<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>', 'ホワイト'],
+    system: ['<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>', 'システム同期'],
+    custom: ['<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>', 'カスタム']
+  };
+  const [ic, lb] = map[mode] || map.dark;
+  icon.innerHTML    = ic;
+  label.textContent = lb;
+}
+
+function saveABCDirect() {
+  const v = document.getElementById('ABCDirect').value.trim();
+  if (v) localStorage.setItem('ABCDirect', v);
+  else localStorage.removeItem('ABCDirect');
+  showToast('移動先を保存しました');
+}
+
+function launchAboutBlankNow() {
+  if (!window.TC_PREFS) return;
+  const ok = window.TC_PREFS.openAboutBlank(new URL('../index.html', location.href).href);
+  if (!ok) showToast('ポップアップがブロックされました');
+}
+
+function applyCloak() {
+  if (window.TC_PREFS) window.TC_PREFS.applyCloak();
+}
+
+// ---- 起動時ロード ----
+window.addEventListener('DOMContentLoaded', () => {
+  // トグル
+  ['ABC','panicEnabled','autocloak','onbeforeunload'].forEach(k => {
+    const el = document.getElementById(k);
+    if (el) el.checked = localStorage.getItem(k) === 'true';
+  });
+
+  // 検索エンジン
+  const se = document.getElementById('searchengine');
+  if (se) {
+    const savedEngine = (typeof TC_ACCOUNT !== 'undefined' && typeof TC_ACCOUNT.getEngine === 'function')
+      ? TC_ACCOUNT.getEngine()
+      : (localStorage.getItem('searchengine') || 'duckduckgo');
+    se.value = savedEngine || 'duckduckgo';
+  }
+
+  // パニック / About Blank
+  const pk = document.getElementById('keyInput');
+  const pu = document.getElementById('urlInput');
+  const ab = document.getElementById('ABCDirect');
+  if (pk) pk.value = localStorage.getItem('panicKey') || '';
+  if (pu) pu.value = localStorage.getItem('panicURL') || '';
+  if (ab) ab.value = localStorage.getItem('ABCDirect') || '';
+
+  // タブ偽装
+  const cloakState = window.TC_PREFS ? window.TC_PREFS.getCloakState() : { sitename: '', faviconurl: '', presetKey: '' };
+  const fnEl = document.getElementById('faviconurl');
+  const snEl = document.getElementById('site-name');
+  const favSel = document.getElementById('favicon');
+  if (fnEl) fnEl.value = (cloakState.faviconurl && !cloakState.faviconurl.startsWith('data:image/svg+xml')) ? cloakState.faviconurl : '';
+  if (snEl) snEl.value = cloakState.sitename || '';
+  if (favSel) favSel.value = cloakState.presetKey || 'default';
+
+  // テーマ
+  const themeSel = document.getElementById('go-theme-select');
+  if (window.TC_PREFS) syncCustomThemeInputs(window.TC_PREFS.getCustomTheme());
+  if (themeSel) {
+    const savedTheme = localStorage.getItem('go_theme') || 'dark';
+    themeSel.value = savedTheme;
+    updateThemePreview(savedTheme);
+  }
+
+  applyCloak();
+});
+</script>
+<script>
+(async function(){
+  var el=document.getElementById("version-badge");
+  if(!el)return;
+  try{ var res=await fetch("/api/version",{cache:"no-store"}); var data=await res.json(); if(data&&data.version)el.textContent=data.version; }catch(e){}
+})();
+</script>
+<script>
+(function(){
+  if (typeof TC_COOKIES === 'undefined') return;
+  var esc = function(s){ return String(s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
+  window.ckRender = async function(){
+    var pol = TC_COOKIES.getPolicy();
+    document.getElementById('ck-default').value = pol.default;
+    var counts = await TC_COOKIES.listSites();
+    var hosts = new Set(Object.keys(pol.sites));
+    counts.forEach(function(_, k){ hosts.add(k); });
+    var box = document.getElementById('ck-sites');
+    if (!hosts.size) { box.innerHTML = '<div class="setting-desc">まだ保存されたCookieはありません。</div>'; return; }
+    box.innerHTML = Array.from(hosts).sort().map(function(h){
+      var own = pol.sites[h] || '';
+      return '<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:10px">' +
+        '<div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;word-break:break-all">' + esc(h) + '</div>' +
+        '<div class="setting-desc" style="margin:0">' + (counts.get(h)||0) + '件</div></div>' +
+        '<select class="styled-select" data-host="' + esc(h) + '" onchange="ckSetSite(this)">' +
+        '<option value=""' + (own===''?' selected':'') + '>既定に従う</option>' +
+        '<option value="save"' + (own==='save'?' selected':'') + '>保存する</option>' +
+        '<option value="session"' + (own==='session'?' selected':'') + '>保存しない</option></select>' +
+        '<button class="save-btn" data-host="' + esc(h) + '" onclick="ckDeleteSite(this)">削除</button></div>';
+    }).join('');
+  };
+  window.ckSetDefault = function(v){ TC_COOKIES.setDefault(v); showToast('Cookieの既定を保存しました'); };
+  window.ckSetSite = async function(el){
+    TC_COOKIES.setSitePolicy(el.dataset.host, el.value || null);
+    try { if (TC_ACCOUNT.currentUser()) await TC_ACCOUNT.saveCookies(); } catch(e){}
+    showToast('保存しました'); ckRender();
+  };
+  window.ckAddSite = function(){
+    var v = document.getElementById('ck-new-site').value.trim().replace(/^https?:\/\//i,'').split('/')[0];
+    if (!v) return;
+    TC_COOKIES.setSitePolicy(v, document.getElementById('ck-new-mode').value);
+    document.getElementById('ck-new-site').value = '';
+    showToast('追加しました'); ckRender();
+  };
+  window.ckDeleteSite = async function(el){
+    if (!confirm(el.dataset.host + ' のCookieを削除しますか？')) return;
+    await TC_COOKIES.deleteSite(el.dataset.host);
+    try { if (TC_ACCOUNT.currentUser()) await TC_ACCOUNT.saveCookies(); } catch(e){}
+    showToast('削除しました'); ckRender();
+  };
+  window.ckDeleteAll = async function(){
+    if (!confirm('すべてのCookieを削除しますか？各サイトのログインが解除されます。')) return;
+    await TC_COOKIES.deleteAll();
+    try { if (TC_ACCOUNT.currentUser()) await TC_ACCOUNT.saveCookies(); } catch(e){}
+    showToast('すべて削除しました'); ckRender();
+  };
+  // アカウントのポリシーを取り込んでから描画
+  (async function(){
+    try { if (TC_ACCOUNT.restoreSession) { await TC_ACCOUNT.restoreSession(); await TC_ACCOUNT.restoreCookies(); } } catch(e){}
+    ckRender();
+  })();
+})();
+</script>
+</body>
+</html>

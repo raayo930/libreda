@@ -1,0 +1,3718 @@
+/* ======= CSS Variables (Dark Theme – default) ======= */
+:root {
+  --tab-strip-h: 40px; /* タブストリップの高さ */
+  --bar-h: 56px;
+  --bg: #202124;
+  --surface: #2a2b2e;
+  --surface2: #35363a;
+  --surface3: #404146;
+  --border: #3c3d42;
+  --text: #e8eaed;
+  --muted: #9aa0a6;
+  --accent: #8ab4f8;
+  --accent2: #c58af9;
+  --ok: #81c995;
+  --warn: #fdd663;
+  --err: #f28b82;
+  --info: #8ab4f8;
+  --radius: 12px;
+  --panel-w: 300px;
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --bottom-bar-h: 56px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* タブストリップ用 */
+  --ts-bg: #1a1b1e;
+  --ts-tab-bg: #35363a;
+  --ts-tab-active: #202124;
+  --ts-tab-text: #9aa0a6;
+  --ts-tab-active-text: #e8eaed;
+  --ts-border: #3c3d42;
+  /* アドレスバー */
+  --nav-bg: #2a2b2e;
+  --nav-border: #3c3d42;
+  --addr-bg: #35363a;
+  --addr-text: #e8eaed;
+  --addr-placeholder: #9aa0a6;
+  --nav-btn-color: #9aa0a6;
+  --nav-btn-hover-bg: rgba(255,255,255,0.08);
+}
+
+/* ======= Light theme ======= */
+[data-theme="light"] {
+  --bg: #f3f4f8;
+  --surface: #ffffff;
+  --surface2: #f0f2f7;
+  --surface3: #e4e8f2;
+  --border: #d7dbea;
+  --text: #1f2430;
+  --muted: #667089;
+  --accent: #4a79ff;
+  --accent2: #a044ef;
+  --ok: #1a8743;
+  --warn: #b06d00;
+  --err: #d93025;
+  --info: #4a79ff;
+  --ts-bg: #e8eaf0;
+  --ts-tab-bg: #d4d8e8;
+  --ts-tab-active: #f3f4f8;
+  --ts-tab-text: #667089;
+  --ts-tab-active-text: #1f2430;
+  --ts-border: #d0d4e4;
+  --nav-bg: #ffffff;
+  --nav-border: #e2e4ea;
+  --addr-bg: #eef0f3;
+  --addr-text: #1c1c1e;
+  --addr-placeholder: #8a8f98;
+  --nav-btn-color: #3a3a3c;
+  --nav-btn-hover-bg: rgba(60,60,67,0.08);
+}
+
+/* ======= Reset ======= */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  height: 100%; width: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+/* iPadOS / iOS ホーム画面追加（PWA standalone）時にステータスバーと上部UIが被るのを防止 */
+@media (display-mode: standalone) {
+  @supports (-webkit-touch-callout: none) {
+    :root {
+      --safe-top: max(env(safe-area-inset-top, 0px), 24px);
+    }
+  }
+}
+html.is-ios-standalone {
+  --safe-top: max(env(safe-area-inset-top, 0px), 24px);
+}
+
+/* ======= Tab Strip (上部タブバー) ======= */
+#tab-strip {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: calc(var(--tab-strip-h) + var(--safe-top));
+  padding-top: var(--safe-top);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  background: var(--ts-bg);
+  border-bottom: 1px solid var(--ts-border);
+  display: flex;
+  align-items: stretch;
+  z-index: 110;
+  overflow: hidden;
+  user-select: none;
+}
+body.ui-hidden #tab-strip { display: none; }
+
+#tab-strip-list {
+  flex: 1;
+  display: flex;
+  align-items: stretch;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  gap: 2px;
+  padding: 4px 4px 0;
+}
+#tab-strip-list::-webkit-scrollbar { display: none; }
+
+.strip-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 96px;
+  max-width: 220px;
+  flex: 1 1 0;
+  height: 100%;
+  padding: 0 5px 0 10px;
+  background: var(--ts-tab-bg);
+  border-radius: 10px 10px 0 0;
+  border: 1px solid transparent;
+  border-bottom: none;
+  cursor: pointer;
+  color: var(--ts-tab-text);
+  font-size: 12px;
+  font-family: var(--font);
+  transition: background 0.1s, color 0.1s;
+  position: relative;
+  flex-shrink: 0;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+.strip-tab:hover { background: var(--surface2); color: var(--ts-tab-active-text); }
+.strip-tab.active {
+  background: var(--ts-tab-active);
+  color: var(--ts-tab-active-text);
+  border-color: var(--ts-border);
+  font-weight: 600;
+  /* アクティブタブの上端にアクセントバー（どのタブを見ているか一目で分かるように） */
+  box-shadow: inset 0 2px 0 0 var(--accent);
+  z-index: 1;
+}
+
+.strip-tab-favicon {
+  width: 14px; height: 14px;
+  flex-shrink: 0; object-fit: contain; border-radius: 2px;
+}
+.strip-tab-title {
+  flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 12px;
+  min-width: 0;
+}
+/* 閉じるボタン：常に見える状態にして「押せる場所」を分かりやすくする。
+   （従来は hover するまで透明だったため、スマホでは押した覚えのない
+    タブが閉じたり、逆に閉じるボタンを見つけられなかった） */
+.strip-tab-close {
+  width: 20px; height: 20px;
+  border-radius: 50%; border: none; background: transparent;
+  color: var(--ts-tab-text); cursor: pointer; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 10px; line-height: 1;
+  opacity: 0.4;
+  transition: opacity 0.12s, background 0.1s, color 0.1s, transform 0.08s;
+  padding: 0;
+}
+.strip-tab:hover .strip-tab-close { opacity: 1; background: rgba(128,128,128,0.18); }
+.strip-tab.active .strip-tab-close { opacity: 0.75; }
+.strip-tab-close:hover { background: var(--border); color: var(--text); opacity: 1; }
+.strip-tab-close:active { transform: scale(0.9); }
+
+#tab-strip-new-btn {
+  flex-shrink: 0;
+  width: 40px; height: 100%;
+  border: none; background: transparent;
+  color: var(--muted); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: color 0.1s, background 0.1s;
+  padding: 0 8px;
+}
+#tab-strip-new-btn:hover { color: var(--text); background: var(--surface2); }
+
+/* ======= Tab Bar (互換・非表示) ======= */
+#tab-bar {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: 0;
+  background: var(--surface);
+  border-bottom: none;
+  display: none;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px;
+  z-index: 100;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+#tab-bar::-webkit-scrollbar { display: none; }
+
+/* タブは下のモーダルで表示 */
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.12s;
+  color: var(--text);
+  font-size: 13px;
+  user-select: none;
+  width: 100%;
+  margin-bottom: 8px;
+  position: relative;
+}
+.tab:hover { background: var(--surface2); }
+.tab.active { background: var(--surface3); border-color: var(--accent); }
+.tab-favicon { width: 16px; height: 16px; flex-shrink: 0; object-fit: contain; border-radius: 3px; }
+.tab-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.tab-close {
+  width: 24px; height: 24px;
+  line-height: 24px; text-align: center;
+  border-radius: 50%;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.1s, color 0.1s;
+  display: flex; align-items: center; justify-content: center;
+}
+.tab-close:hover { background: var(--border); color: var(--text); }
+.tab-screenshot {
+  width: 100%;
+  height: 120px;
+  background: var(--surface2);
+  border-radius: 8px;
+  overflow: hidden;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+#new-tab-btn {
+  width: 100%;
+  height: 48px;
+  border-radius: 12px;
+  border: 2px dashed var(--border);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  gap: 8px;
+  font-size: 14px;
+  font-family: var(--font);
+  flex-shrink: 0;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+  margin-top: 4px;
+}
+#new-tab-btn:hover { background: var(--surface2); color: var(--text); border-color: var(--muted); }
+
+/* ======= Navigation Bar (theme-aware) ======= */
+#bottom-nav {
+  position: fixed;
+  bottom: 0; left: 0; right: 0;
+  height: calc(var(--bottom-bar-h) + var(--safe-bottom));
+  padding: 0 4px;
+  padding-bottom: var(--safe-bottom);
+  background: var(--nav-bg);
+  border-top: 1px solid var(--nav-border);
+  display: flex;
+  align-items: center;
+  z-index: 100;
+  gap: 1px;
+}
+body.ui-hidden #bottom-nav { display: none; }
+
+/* アドレスバー（中央・ピル型） */
+#address-bar-center {
+  flex: 1;
+  /* min-width:auto のままだとアドレスバーが縮まず、狭い画面で
+     右側のボタンが画面外にはみ出して押せなくなる。 */
+  min-width: 0;
+  margin: 0 6px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--addr-bg);
+  border: 1px solid transparent;
+  border-radius: 22px;
+  padding: 0 16px;
+  cursor: text;
+  overflow: hidden;
+  transition: border-color 0.12s, background 0.12s, box-shadow 0.12s;
+}
+#address-bar-center:focus-within {
+  border-color: var(--border);
+  background: var(--surface);
+  box-shadow: 0 1px 4px rgba(0,0,0,0.12);
+}
+#address-input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--addr-text);
+  font-size: 15px;
+  font-family: var(--font);
+  min-width: 0;
+  width: 100%;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+#address-input::placeholder { color: var(--addr-placeholder); }
+#address-input:focus { text-align: left; }
+
+/* ナビゲーションボタン（テーマ対応） */
+.bottom-nav-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--nav-btn-color);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background 0.12s, color 0.12s;
+  position: relative;
+}
+.bottom-nav-btn:hover { background: var(--nav-btn-hover-bg); color: var(--text); }
+.bottom-nav-btn:active { opacity: 0.7; }
+.bottom-nav-btn:disabled { color: var(--border); cursor: default; }
+.bottom-nav-btn:disabled:hover { background: transparent; color: var(--border); }
+
+/* ======= Address Bar (旧・非表示) ======= */
+#nav-bar {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: 0;
+  background: var(--surface);
+  border-bottom: none;
+  display: none; /* 下部バーに移動 */
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  z-index: 100;
+}
+
+/* ======= Content Area ======= */
+#content-area {
+  position: fixed;
+  top: var(--tab-strip-h);
+  left: 0; right: 0;
+  bottom: calc(var(--bottom-bar-h) + var(--safe-bottom));
+  background: var(--bg);
+  overflow: hidden;
+}
+/* UI非表示時はコンテンツ全画面 */
+body.ui-hidden #content-area {
+  top: 0;
+  bottom: 0;
+}
+
+.tab-content {
+  display: none;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.tab-content.active {
+  display: flex;
+  flex-direction: column;
+}
+
+.browser-frame {
+  flex: 1;
+  width: 100%; height: 100%;
+  border: none; display: block;
+  background: #fff;
+}
+
+/* ======= New Tab Page (Chrome Mobile style) ======= */
+.newtab-page {
+  --nt-bg: #202124;
+  --nt-surface: #2a2b2e;
+  --nt-surface2: #35363a;
+  --nt-border: #3c3d42;
+  --nt-border-hover: #5f6368;
+  --nt-text: #e8eaed;
+  --nt-muted: #9aa0a6;
+  --nt-accent: #8ab4f8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%; height: 100%;
+  background-color: var(--nt-bg);
+  gap: 0;
+  padding: 40px 20px 20px;
+  position: relative;
+  color: var(--nt-text);
+  overflow-y: auto;
+}
+
+/* ロゴ：Google風（小さめ） */
+.nt-logo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 24px;
+}
+.nt-logo-icon {
+  width: 56px; height: 56px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #8ab4f8, #c58af9);
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+  margin-bottom: 6px;
+}
+.nt-logo-text {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--nt-text);
+  letter-spacing: -0.5px;
+  line-height: 1;
+}
+
+/* 検索バー（Chrome Mobile風・丸いピル型） */
+.nt-search-wrapper {
+  width: 100%;
+  max-width: 560px;
+  margin-bottom: 28px;
+}
+.nt-search-input-row {
+  position: relative;
+}
+.nt-engine-btn {
+  position: absolute;
+  left: 14px; top: 50%;
+  transform: translateY(-50%);
+  width: 24px; height: 24px;
+  border-radius: 50%; border: none;
+  background: transparent; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+  transition: background 0.1s;
+  padding: 0;
+}
+.nt-engine-btn:hover { background: var(--nt-surface2); }
+.nt-search-input {
+  width: 100%;
+  height: 50px;
+  background: var(--nt-surface);
+  border: 1px solid var(--nt-border);
+  border-radius: 25px;
+  padding: 0 50px 0 46px;
+  font-size: 16px;
+  color: var(--nt-text);
+  font-family: var(--font);
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  box-sizing: border-box;
+}
+.nt-search-input::placeholder { color: var(--nt-muted); }
+.nt-search-input:focus {
+  border-color: var(--nt-accent);
+  box-shadow: 0 0 0 2px rgba(138,180,248,0.2);
+}
+.nt-search-submit {
+  position: absolute;
+  right: 12px; top: 50%;
+  transform: translateY(-50%);
+  width: 30px; height: 30px;
+  border-radius: 50%; border: none;
+  background: transparent; color: var(--nt-muted);
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+  transition: background 0.12s, color 0.12s;
+  padding: 0;
+}
+.nt-search-submit:hover { background: var(--nt-border-hover); color: var(--nt-text); }
+
+/* エンジン選択メニュー */
+.nt-engine-menu {
+  display: none;
+  position: absolute;
+  top: calc(100% + 8px); left: 0;
+  background: var(--nt-surface);
+  border: 1px solid var(--nt-border);
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+  z-index: 50;
+  min-width: 200px;
+  padding: 6px 0;
+  overflow: hidden;
+}
+.nt-engine-menu.open { display: block; }
+.nt-engine-option {
+  display: flex; align-items: center;
+  gap: 12px; padding: 12px 16px;
+  cursor: pointer; font-size: 14px; color: var(--nt-muted);
+  transition: background 0.1s;
+}
+.nt-engine-option:hover { background: var(--nt-surface2); }
+.nt-engine-option.selected { color: var(--nt-text); }
+.nt-engine-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: transparent;
+  border: 1.5px solid var(--nt-border-hover);
+  margin-left: auto; flex-shrink: 0;
+}
+.nt-engine-option.selected .nt-engine-dot {
+  background: var(--nt-accent);
+  border-color: var(--nt-accent);
+}
+
+/* ショートカット（中央揃えフレックス） */
+.nt-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+  width: 100%;
+  max-width: 540px;
+}
+
+.nt-shortcut {
+  display: flex; flex-direction: column;
+  align-items: center; gap: 8px;
+  width: 84px;
+  text-decoration: none;
+  cursor: pointer;
+  padding: 8px;
+  border-radius: 12px;
+  transition: background 0.15s;
+}
+.nt-shortcut:hover { background: var(--nt-surface); }
+.nt-shortcut-icon {
+  width: 52px; height: 52px;
+  border-radius: 50%;
+  background: var(--nt-surface);
+  border: 1px solid var(--nt-border);
+  display: flex; align-items: center; justify-content: center;
+  overflow: hidden;
+  transition: background 0.15s, border-color 0.15s;
+}
+.nt-shortcut:hover .nt-shortcut-icon {
+  background: var(--nt-surface2);
+  border-color: var(--nt-border-hover);
+}
+.nt-shortcut-icon img { width: 28px; height: 28px; object-fit: contain; border-radius: 6px; }
+
+/* 「New」ショートカット用プラスアイコン */
+.nt-shortcut-icon--new {
+  font-size: 24px;
+  color: var(--nt-muted);
+  line-height: 1;
+}
+
+.nt-shortcut-label {
+  font-size: 12px;
+  color: var(--nt-muted);
+  white-space: nowrap;
+  font-weight: 400;
+  max-width: 60px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+.nt-shortcut:hover .nt-shortcut-label { color: var(--nt-text); }
+
+/* ======= Show UI Button ======= */
+#show-ui-btn {
+  position: fixed;
+  bottom: calc(var(--bottom-bar-h) + var(--safe-bottom) + 10px);
+  right: 12px;
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface); color: var(--muted);
+  cursor: pointer;
+  display: none; align-items: center; justify-content: center;
+  z-index: 200;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+  transition: background 0.12s, color 0.12s;
+}
+#show-ui-btn:hover { background: var(--surface2); color: var(--text); }
+#show-ui-btn.visible { display: flex; }
+
+/* ======= Tabs Modal (Chrome Mobile タブ一覧) ======= */
+#tabs-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  background: rgba(0,0,0,0.7);
+  display: none;
+  flex-direction: column;
+  backdrop-filter: blur(4px);
+}
+#tabs-modal.open { display: flex; }
+
+#tabs-modal-inner {
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  height: 85vh;
+  background: var(--surface);
+  border-radius: 16px 16px 0 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+#tabs-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+#tabs-modal-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+}
+#tabs-modal-close {
+  width: 32px; height: 32px;
+  border-radius: 50%;
+  border: none;
+  background: var(--surface2);
+  color: var(--muted);
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background 0.1s, color 0.1s;
+}
+#tabs-modal-close:hover { background: var(--border); color: var(--text); }
+
+#tabs-modal-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 16px;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  align-content: start;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+/* タブカード（Chrome Mobile風） */
+.tab-card {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.1s;
+  position: relative;
+}
+.tab-card:hover { border-color: var(--accent); transform: scale(1.01); }
+.tab-card.active-card { border-color: var(--accent); }
+
+.tab-card-thumb {
+  width: 100%;
+  height: 100px;
+  background: linear-gradient(135deg, var(--surface3), var(--surface2));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.tab-card-thumb-icon {
+  opacity: 0.3;
+  color: var(--muted);
+}
+
+.tab-card-info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--surface);
+}
+.tab-card-favicon {
+  width: 14px; height: 14px;
+  flex-shrink: 0;
+  object-fit: contain;
+  border-radius: 3px;
+}
+.tab-card-title {
+  flex: 1;
+  font-size: 11px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tab-card-close {
+  width: 20px; height: 20px;
+  border-radius: 50%;
+  font-size: 10px;
+  color: var(--muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: none; border: none;
+  transition: background 0.1s, color 0.1s;
+}
+.tab-card-close:hover { background: var(--border); color: var(--text); }
+
+/* アクティブインジケーター */
+.tab-card-active-dot {
+  position: absolute;
+  top: 8px; right: 8px;
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--surface2);
+  display: none;
+}
+.tab-card.active-card .tab-card-active-dot { display: block; }
+
+#tabs-modal-new-btn {
+  margin: 0 16px 16px;
+  height: 48px;
+  border-radius: 24px;
+  border: none;
+  background: var(--accent);
+  color: #202124;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  font-family: var(--font);
+  transition: opacity 0.15s;
+  flex-shrink: 0;
+}
+#tabs-modal-new-btn:hover { opacity: 0.9; }
+
+/* ======= More Options Panel ======= */
+#more-options-panel {
+  position: fixed;
+  bottom: calc(var(--bottom-bar-h) + var(--safe-bottom) + 8px);
+  right: 8px;
+  width: 220px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+  z-index: 300;
+  display: none; flex-direction: column;
+  overflow: hidden; padding: 6px 0;
+}
+#more-options-panel.open { display: flex; }
+
+.mo-item {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 16px;
+  background: transparent; border: none;
+  color: var(--text); font-size: 14px; font-family: var(--font);
+  cursor: pointer; transition: background 0.1s;
+  text-align: left; width: 100%;
+}
+.mo-item:hover { background: var(--surface3); }
+.mo-item svg { color: var(--muted); flex-shrink: 0; }
+.mo-divider { height: 1px; background: var(--border); margin: 3px 0; }
+
+.mo-zoom-row {
+  display: flex; align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px; gap: 8px;
+}
+.mo-zoom-label { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text); }
+.mo-zoom-label svg { color: var(--muted); }
+.mo-zoom-controls { display: flex; align-items: center; gap: 8px; }
+.zoom-btn {
+  width: 28px; height: 28px;
+  border-radius: 50%; border: 1px solid var(--border);
+  background: var(--surface3); color: var(--text);
+  cursor: pointer; font-size: 16px;
+  display: flex; align-items: center; justify-content: center;
+  transition: background 0.1s;
+}
+.zoom-btn:hover { background: var(--border); }
+#zoom-level-display { font-size: 13px; color: var(--text); min-width: 36px; text-align: center; }
+
+/* ======= Bookmark Panel ======= */
+#bookmark-panel {
+  position: fixed;
+  bottom: calc(var(--bottom-bar-h) + var(--safe-bottom) + 8px);
+  right: 8px;
+  /* 狭い画面でもはみ出さない幅・高さにする */
+  width: min(var(--panel-w), calc(100vw - 16px));
+  max-height: min(480px, calc(100vh - var(--bottom-bar-h) - 24px));
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+  z-index: 300;
+  display: none; flex-direction: column;
+  overflow: hidden;
+}
+#bookmark-panel.open { display: flex; }
+
+.bm-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 10px 10px 16px;
+  font-size: 14px; font-weight: 600; color: var(--text);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.bm-count {
+  font-size: 11px; font-weight: 600; color: var(--muted);
+  background: var(--surface3); border-radius: 999px;
+  padding: 1px 8px; font-variant-numeric: tabular-nums;
+}
+#bookmark-list {
+  flex: 1; overflow-y: auto; padding: 4px 0 6px;
+  scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+}
+.bm-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 10px 9px 16px;
+  cursor: pointer; transition: background 0.1s;
+  content-visibility: auto; contain-intrinsic-size: 0 52px;
+}
+.bm-item:hover { background: var(--surface3); }
+/* アイコンの枠は常に確保しておく（読み込み失敗で行がずれないように） */
+.bm-favicon {
+  position: relative; flex-shrink: 0;
+  width: 18px; height: 18px;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--muted);
+}
+.bm-favicon img {
+  position: relative; z-index: 1;
+  width: 18px; height: 18px; border-radius: 4px; object-fit: contain;
+}
+.bm-item-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.bm-item-title {
+  font-size: 13.5px; font-weight: 500; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.bm-item-host {
+  font-size: 11px; color: var(--text); opacity: 0.68; font-weight: 600;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* 削除ボタンは常時表示（hoverが無い端末でも見つけられるように） */
+.bm-item-del {
+  display: flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; flex-shrink: 0;
+  background: none; border: none; border-radius: 50%;
+  color: var(--muted); font-size: 12px; line-height: 1;
+  cursor: pointer; opacity: 0.45;
+  transition: opacity 0.12s, background 0.12s, color 0.12s;
+}
+.bm-item:hover .bm-item-del { opacity: 1; }
+.bm-item-del:hover { background: rgba(242,139,130,0.16); color: var(--err); opacity: 1; }
+.bm-empty {
+  padding: 30px 16px; text-align: center;
+  font-size: 12.5px; color: var(--muted);
+}
+
+/* ======= History Panel ======= */
+#history-panel {
+  position: fixed;
+  bottom: calc(var(--bottom-bar-h) + var(--safe-bottom) + 8px);
+  right: 8px;
+  /* 狭い画面でもはみ出さない幅・高さにする */
+  width: min(var(--panel-w), calc(100vw - 16px));
+  max-height: min(560px, calc(100vh - var(--bottom-bar-h) - 24px));
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+  z-index: 300;
+  display: none; flex-direction: column;
+  overflow: hidden;
+}
+#history-panel.open { display: flex; }
+
+.hist-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 10px 10px 16px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.hist-title,
+.bm-title {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 14px; font-weight: 600; color: var(--text);
+}
+.hist-count {
+  font-size: 11px; font-weight: 600; color: var(--muted);
+  background: var(--surface3); border-radius: 999px;
+  padding: 1px 8px; font-variant-numeric: tabular-nums;
+}
+.hist-clear-btn {
+  width: 28px; height: 28px;
+  border-radius: 8px; border: none;
+  background: transparent; color: var(--muted);
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background 0.1s, color 0.1s;
+}
+.hist-clear-btn:hover { background: rgba(244,67,54,0.12); color: var(--err); }
+
+.hist-search-wrap {
+  padding: 10px 12px; border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+/* 検索欄は「入力できる場所」と分かるように枠と背景を付ける */
+.hist-search-field {
+  display: flex; align-items: center; gap: 8px;
+  height: 36px; padding: 0 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  transition: border-color 0.12s, background 0.12s;
+}
+.hist-search-field:focus-within { border-color: var(--accent); background: var(--bg); }
+.hist-search-field > svg { color: var(--muted); flex-shrink: 0; }
+#history-search {
+  flex: 1; min-width: 0;
+  background: transparent; border: none; outline: none;
+  color: var(--text); font-size: 13.5px; font-family: var(--font);
+}
+#history-search::placeholder { color: var(--muted); }
+.hist-search-clear {
+  width: 20px; height: 20px; flex-shrink: 0;
+  border-radius: 50%; border: none; background: transparent;
+  color: var(--muted); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background 0.1s, color 0.1s;
+}
+.hist-search-clear:hover { background: var(--border); color: var(--text); }
+
+#history-list {
+  flex: 1; overflow-y: auto; padding: 2px 0 6px;
+  scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+}
+/* 日付の見出しはスクロールしても上に残す */
+.hist-group-label {
+  position: sticky; top: 0; z-index: 1;
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 16px 6px;
+  background: var(--surface2);
+  font-size: 11.5px; font-weight: 700; color: var(--muted);
+  letter-spacing: 0.04em;
+}
+.hist-group-label .n {
+  font-size: 11px; font-weight: 600; color: var(--muted);
+  background: var(--surface3); border-radius: 999px; padding: 0 7px;
+  font-variant-numeric: tabular-nums;
+}
+.hist-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 10px 9px 16px;
+  cursor: pointer; transition: background 0.1s;
+  content-visibility: auto; contain-intrinsic-size: 0 54px;
+}
+.hist-item:hover { background: var(--surface3); }
+/* アイコンの枠は常に確保しておく（読み込み失敗で行がずれないように） */
+.hist-favicon {
+  position: relative; flex-shrink: 0;
+  width: 18px; height: 18px;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--muted);
+}
+.hist-favicon img {
+  position: relative; z-index: 1;
+  width: 18px; height: 18px; border-radius: 4px; object-fit: contain;
+}
+.hist-item-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.hist-item-title {
+  font-size: 13.5px; font-weight: 500; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.hist-item-meta {
+  display: flex; align-items: center; gap: 6px; min-width: 0;
+  font-size: 11px; color: var(--muted);
+}
+.hist-item-host { flex-shrink: 0; color: var(--text); opacity: 0.68; font-weight: 600; }
+.hist-item-path {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--muted);
+}
+.hist-item-time {
+  font-size: 11px; color: var(--muted); flex-shrink: 0;
+  min-width: 36px; text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+/* 削除ボタンは常時表示（hoverが無い端末でも見つけられるように） */
+.hist-item-del {
+  display: flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; flex-shrink: 0;
+  background: none; border: none; border-radius: 50%;
+  color: var(--muted); font-size: 12px; line-height: 1;
+  cursor: pointer; opacity: 0.45;
+  transition: opacity 0.12s, background 0.12s, color 0.12s;
+}
+.hist-item:hover .hist-item-del { opacity: 1; }
+.hist-item-del:hover { background: rgba(242,139,130,0.16); color: var(--err); opacity: 1; }
+.hist-empty {
+  padding: 30px 16px; text-align: center;
+  font-size: 12.5px; color: var(--muted);
+}
+
+/* ======= Log Panel ======= */
+#log-panel {
+  position: fixed; bottom: calc(var(--bottom-bar-h) + var(--safe-bottom)); left: 0; right: 0;
+  height: 200px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  z-index: 200;
+  display: none; flex-direction: column;
+  overflow: hidden;
+}
+#log-panel.open { display: flex; }
+#log-resize-handle { height: 4px; cursor: ns-resize; background: transparent; flex-shrink: 0; }
+#log-resize-handle:hover { background: var(--accent); }
+.log-head { flex-shrink: 0; border-bottom: 1px solid var(--border); }
+.log-head-top { display: flex; align-items: center; gap: 8px; padding: 6px 12px; }
+.log-head-title {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 11px; font-weight: 600; color: var(--muted);
+  letter-spacing: 0.05em; text-transform: uppercase; flex: 1;
+}
+.log-count-badge {
+  background: var(--surface3); border: 1px solid var(--border);
+  border-radius: 10px; font-size: 9px; font-weight: 700;
+  color: var(--muted); padding: 0 5px; min-width: 18px; text-align: center;
+}
+.log-search-wrap {
+  display: flex; align-items: center; gap: 4px;
+  flex: 1; max-width: 200px;
+  background: var(--bg); border: 1px solid var(--border);
+  border-radius: 6px; padding: 2px 6px;
+}
+.log-search-icon { color: var(--muted); flex-shrink: 0; }
+.log-search {
+  flex: 1; background: transparent; border: none; outline: none;
+  color: var(--text); font-size: 11px; font-family: var(--font);
+}
+.log-head-controls { display: flex; align-items: center; gap: 3px; }
+.log-tool-btn {
+  width: 24px; height: 24px; border-radius: 6px; border: none;
+  background: transparent; color: var(--muted); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background 0.1s, color 0.1s;
+}
+.log-tool-btn:hover { background: var(--surface2); color: var(--text); }
+.log-autoscroll-btn.pinned { color: var(--accent); }
+.log-status { display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--muted); }
+.log-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+.log-dot.idle { background: var(--muted); }
+.log-dot.active { background: var(--ok); animation: pulse 1s infinite; }
+.log-dot.err { background: var(--err); }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+.log-filter-bar { display: flex; align-items: center; gap: 3px; padding: 4px 10px; }
+.log-filter-btn {
+  height: 22px; padding: 0 8px; border-radius: 11px;
+  border: 1px solid var(--border); background: transparent;
+  color: var(--muted); font-size: 10px; font-family: var(--font);
+  cursor: pointer; transition: background 0.1s, color 0.1s, border-color 0.1s;
+}
+.log-filter-btn:hover { background: var(--surface2); color: var(--text); }
+.log-filter-btn.active { background: var(--surface3); color: var(--text); border-color: var(--accent); }
+.log-body {
+  flex: 1; overflow-y: auto; padding: 4px 0;
+  scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+  font-family: 'Consolas','Monaco',monospace; font-size: 11.5px;
+}
+.log-entry {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 2px 10px; border-left: 2px solid transparent;
+}
+.log-entry:hover { background: var(--surface2); }
+.log-entry.type-err  { border-left-color: var(--err); }
+.log-entry.type-warn { border-left-color: var(--warn); }
+.log-entry.type-ok   { border-left-color: var(--ok); }
+.log-entry.type-info { border-left-color: var(--info); }
+.log-entry.type-stream { border-left-color: var(--accent2); }
+.log-ts { color: var(--muted); flex-shrink: 0; font-size: 10px; padding-top: 1px; }
+.log-msg { color: var(--text); word-break: break-all; }
+.log-entry.type-err  .log-msg { color: #f28b82; }
+.log-entry.type-warn .log-msg { color: #fdd663; }
+.log-entry.type-ok   .log-msg { color: #81c995; }
+.log-no-results {
+  display: none; align-items: center; justify-content: center;
+  height: 40px; color: var(--muted); font-size: 11px;
+}
+.log-no-results.visible { display: flex; }
+.log-footer {
+  flex-shrink: 0; border-top: 1px solid var(--border);
+  padding: 4px 10px; font-size: 10px; color: var(--muted);
+  display: flex; align-items: center; gap: 8px;
+}
+
+/* ======= Elements Inspector Panel ======= */
+#elements-panel {
+  position: fixed; bottom: calc(var(--bottom-bar-h) + var(--safe-bottom)); left: 0; right: 0;
+  height: 260px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  z-index: 200;
+  display: none; flex-direction: column;
+  overflow: hidden;
+}
+#elements-panel.open { display: flex; }
+#elem-resize-handle { height: 4px; cursor: ns-resize; background: transparent; flex-shrink: 0; }
+#elem-resize-handle:hover { background: var(--accent); }
+.elem-head { flex-shrink: 0; border-bottom: 1px solid var(--border); }
+.elem-head-top { display: flex; align-items: center; gap: 8px; padding: 6px 10px; }
+.elem-head-label {
+  font-size: 11px; font-weight: 600; color: var(--muted);
+  letter-spacing: 0.05em; text-transform: uppercase;
+}
+.elem-search-wrap {
+  flex: 1; display: flex; align-items: center; gap: 4px;
+  max-width: 220px;
+  background: var(--bg); border: 1px solid var(--border);
+  border-radius: 6px; padding: 2px 6px;
+}
+.elem-search-icon { color: var(--muted); flex-shrink: 0; }
+.elem-search {
+  flex: 1; background: transparent; border: none; outline: none;
+  color: var(--text); font-size: 11px; font-family: var(--font);
+}
+.elem-tab-bar { display: flex; padding: 0 10px; border-bottom: 1px solid var(--border); }
+.elem-tab {
+  padding: 6px 12px; font-size: 11px; color: var(--muted);
+  cursor: pointer; border-bottom: 2px solid transparent;
+  transition: color 0.1s, border-color 0.1s;
+  background: none; border-top: none; border-left: none; border-right: none;
+  font-family: var(--font);
+}
+.elem-tab:hover { color: var(--text); }
+.elem-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+.elem-tool-btn {
+  width: 24px; height: 24px; border-radius: 6px; border: none;
+  background: transparent; color: var(--muted); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background 0.1s, color 0.1s;
+}
+.elem-tool-btn:hover { background: var(--surface2); color: var(--text); }
+.elem-tool-btn.active { color: var(--accent); background: rgba(138,180,248,0.1); }
+.elem-body { flex: 1; display: flex; overflow: hidden; }
+.elem-breadcrumb {
+  flex-shrink: 0; padding: 4px 10px; font-size: 10px; color: var(--muted);
+  border-top: 1px solid var(--border);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.elements-tree {
+  flex: 1; overflow: auto; padding: 6px 4px;
+  font-family: 'Consolas','Monaco',monospace; font-size: 11.5px;
+  scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+}
+#elem-detail {
+  width: 220px; border-left: 1px solid var(--border);
+  display: flex; flex-direction: column; overflow: hidden; flex-shrink: 0;
+}
+#elem-detail-content {
+  flex: 1; overflow-y: auto; padding: 6px 8px;
+  font-family: 'Consolas','Monaco',monospace; font-size: 11px;
+  scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+}
+#elem-ctx-menu {
+  position: fixed; background: var(--surface2);
+  border: 1px solid var(--border); border-radius: 10px;
+  padding: 4px 0; z-index: 500;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.5); display: none;
+}
+#elem-ctx-menu.open { display: block; }
+.elem-ctx-item {
+  display: block; width: 100%; padding: 10px 16px;
+  background: transparent; border: none;
+  color: var(--text); font-size: 13px; font-family: var(--font);
+  cursor: pointer; text-align: left; transition: background 0.1s;
+}
+.elem-ctx-item:hover { background: var(--surface3); }
+
+/* ======= Zoom popup ======= */
+#zoom-popup {
+  position: fixed; bottom: calc(var(--bottom-bar-h) + var(--safe-bottom) + 50px); right: 12px;
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 10px 14px;
+  z-index: 400; display: none;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+}
+#zoom-popup.open { display: block; }
+
+/* ======= Account Menu (go.html用) ======= */
+#go-account-menu {
+  position: fixed;
+  bottom: calc(var(--bottom-bar-h) + var(--safe-bottom) + 8px);
+  right: 8px;
+  z-index: 500;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  width: 220px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+  overflow: hidden;
+  display: none;
+}
+
+/* ======= Scrollbars ======= */
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+::selection { background: rgba(138,180,248,0.3); color: var(--text); }
+
+/* ======= Loading Overlay ======= */
+#tc-loading-overlay {
+  font-family: var(--font);
+}
+
+/* ======= 古いナビゲーションボタンを再定義 ======= */
+.nav-icon-btn {
+  width: 32px; height: 32px;
+  border-radius: 8px; border: none;
+  background: transparent; color: var(--muted);
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+  transition: background 0.12s, color 0.12s;
+}
+.nav-icon-btn:hover { background: var(--surface2); color: var(--text); }
+.nav-icon-btn:disabled { opacity: 0.3; cursor: default; }
+.nav-icon-btn:disabled:hover { background: transparent; }
+
+#address-bar-wrap {
+  flex: 1;
+  display: flex; align-items: center;
+  gap: 6px; height: 32px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0 8px;
+  transition: border-color 0.12s;
+}
+#address-bar-wrap:focus-within { border-color: var(--accent); }
+#address-icon { color: var(--muted); display: flex; align-items: center; flex-shrink: 0; }
+
+#address-bar-actions { display: flex; align-items: center; gap: 1px; flex-shrink: 0; }
+
+.addr-icon-btn {
+  width: 24px; height: 24px;
+  border-radius: 6px; border: none;
+  background: transparent; color: var(--muted);
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background 0.1s, color 0.1s;
+}
+.addr-icon-btn:hover { background: var(--surface2); color: var(--text); }
+
+/* ======= iPad / Tablet tuning (Chrome app style) ======= */
+@media (min-width: 768px) {
+  :root {
+    --bottom-bar-h: 54px;
+  }
+
+  html, body {
+    background: var(--bg);
+  }
+
+  #tab-strip {
+    top: 0;
+    border-top: none;
+    border-bottom: 1px solid var(--ts-border);
+  }
+
+  #bottom-nav {
+    top: var(--tab-strip-h);
+    bottom: auto;
+    /* ここではバーが画面上部にあるので、下端のセーフエリア分は足さない
+       （足すと下部に余白ができ、コンテンツ開始位置もずれる） */
+    height: var(--bottom-bar-h);
+    border-top: none;
+    border-bottom: 1px solid var(--nav-border);
+    background: var(--nav-bg);
+    padding: 0 12px;
+    gap: 4px;
+    z-index: 120;
+  }
+
+  #address-bar-center {
+    max-width: 864px;
+    margin: 0 auto;
+    height: 40px;
+    border-radius: 22px;
+  }
+
+  #address-input {
+    text-align: center;
+    font-size: 14px;
+  }
+  #address-input:focus { text-align: left; }
+
+  .bottom-nav-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+  }
+
+  #content-area {
+    top: calc(var(--bottom-bar-h) + var(--tab-strip-h));
+    bottom: 0;
+    background: var(--bg);
+  }
+  body.ui-hidden #content-area {
+    top: 0;
+  }
+
+  .newtab-page {
+    padding: 48px clamp(28px, 6vw, 72px) 24px;
+  }
+
+  .nt-logo {
+    margin-bottom: 30px;
+  }
+
+  .nt-logo-icon {
+    width: 64px;
+    height: 64px;
+    border-radius: 18px;
+  }
+
+  .nt-logo-text {
+    font-size: 28px;
+  }
+
+  .nt-search-wrapper {
+    max-width: 760px;
+    margin-bottom: 32px;
+  }
+
+  .nt-search-input {
+    height: 56px;
+    border-radius: 28px;
+    padding: 0 54px 0 50px;
+    font-size: 17px;
+  }
+
+  .nt-shortcuts {
+    max-width: 560px;
+    gap: 22px;
+  }
+
+  .nt-shortcut-icon {
+    width: 60px;
+    height: 60px;
+  }
+
+  .nt-shortcut-icon img {
+    width: 32px;
+    height: 32px;
+  }
+
+  .nt-shortcut-label {
+    font-size: 13px;
+    max-width: 84px;
+  }
+
+  #tabs-modal-inner {
+    max-width: 900px;
+    left: 50%;
+    right: auto;
+    width: 100%;
+    transform: translateX(-50%);
+    border-radius: 20px 20px 0 0;
+  }
+
+  #tabs-modal-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  #more-options-panel,
+  #bookmark-panel,
+  #history-panel,
+  #ext-panel,
+  #cookie-panel,
+  #go-account-menu {
+    top: calc(var(--bottom-bar-h) + var(--tab-strip-h) + 12px);
+    bottom: auto;
+    right: 12px;
+    border-radius: 16px;
+    background: var(--surface2);
+    border-color: var(--border);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3);
+    /* 画面が低いときにパネルが下にはみ出して、下の項目を押せなくなるのを防ぐ */
+    max-height: calc(100vh - var(--bottom-bar-h) - var(--tab-strip-h) - 24px);
+    max-height: calc(100dvh - var(--bottom-bar-h) - var(--tab-strip-h) - 24px);
+    overflow-y: auto;
+  }
+
+  #more-options-panel {
+    width: 300px;
+    padding: 8px 0;
+  }
+
+  /* 履歴パネルは内部（#history-list）に自前のスクロール領域があるため、
+     パネル全体はスクロールさせない */
+  #history-panel {
+    overflow: hidden;
+    /* PCではタイトルが読めるように少し広げる */
+    width: min(360px, calc(100vw - 24px));
+  }
+
+  .mo-quick-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+    padding: 0 8px 8px;
+  }
+
+  .mo-quick {
+    border: none;
+    background: transparent;
+    border-radius: 10px;
+    padding: 8px 4px;
+    color: var(--muted);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    font-size: 10px;
+    line-height: 1.1;
+    cursor: pointer;
+  }
+
+  .mo-quick:hover {
+    background: var(--surface3);
+    color: var(--text);
+  }
+
+  .mo-quick span {
+    text-align: center;
+  }
+
+  .mo-item {
+    color: var(--text);
+    padding: 11px 14px;
+    font-size: 15px;
+    justify-content: space-between;
+  }
+
+  .mo-item svg {
+    order: 2;
+    color: var(--muted);
+    width: 16px;
+    height: 16px;
+  }
+
+  .mo-item:hover {
+    background: var(--surface3);
+  }
+
+  .mo-divider {
+    background: var(--border);
+    margin: 4px 0;
+  }
+
+  .mo-zoom-row {
+    background: var(--surface);
+    margin: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 10px;
+  }
+
+  .zoom-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+  }
+}
+
+/* モバイルでは「その他」メニューのクイック行は出さない。
+   以前は後置の display:none が @media (min-width:768px) の display:grid を
+   打ち消していたため、PCでもクイック行が表示されなかった。 */
+@media (max-width: 767px) {
+  .mo-quick-row { display: none; }
+}
+
+.mo-quick {
+  font-family: var(--font);
+}
+
+@media (max-width: 540px) {
+  .newtab-page {
+    padding: 30px 14px 16px;
+  }
+
+  .nt-search-wrapper {
+    margin-bottom: 22px;
+  }
+
+  .nt-shortcuts {
+    gap: 10px;
+    max-width: 100%;
+  }
+
+  .nt-shortcut {
+    padding: 6px 4px;
+  }
+
+  .nt-shortcut-icon {
+    width: 46px;
+    height: 46px;
+  }
+
+  .nt-shortcut-icon img {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+/* ======= ライトテーマ時のニュータブページ ======= */
+/* ニュータブページは配色を自前の変数で持っているため、
+   ライトテーマでも暗いままだと切り替えたときに浮いてしまう。 */
+[data-theme="light"] .newtab-page {
+  --nt-bg: var(--bg);
+  --nt-surface: #ffffff;
+  --nt-surface2: var(--surface2);
+  --nt-border: var(--border);
+  --nt-border-hover: #b9c0d4;
+  --nt-text: var(--text);
+  --nt-muted: var(--muted);
+  --nt-accent: var(--accent);
+}
+
+/* ======= 狭い画面向けナビバー調整 ======= */
+/* 8個のボタン＋アドレスバーは幅390pxでは入りきらず、はみ出したボタンが
+   画面外に出て押せなくなっていた。重複している導線（⋯メニューからも
+   実行できるもの）を畳んで、アドレスバーとタップ領域を確保する。 */
+@media (max-width: 600px) {
+  #bottom-nav {
+    padding: 0 2px;
+    gap: 0;
+  }
+  #address-bar-center {
+    margin: 0 4px;
+    padding: 0 12px;
+  }
+  /* ブックマーク追加は ⋯メニューの「このページをブックマーク」から実行可能 */
+  #add-bookmark-btn { display: none; }
+  /* 共有ボタンは畳む（⋯メニューの「SNSに共有」から実行）。
+     拡張機能ボタンは1ボタンなので表示を維持し、パネルから各拡張機能をON/OFFする。 */
+  #share-btn { display: none; }
+  /* 狭い画面でもタイトルが読めるように、タブは詰めすぎず横スクロールを許す
+     （3枚までは収まり、4枚以上はスワイプで移動できる） */
+  .strip-tab {
+    min-width: 104px;
+    gap: 5px;
+    padding: 0 4px 0 9px;
+  }
+  .strip-tab-close {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+@media (max-width: 400px) {
+  /* ブックマーク一覧は ⋯メニューの Bookmarks から開ける */
+  #bookmark-list-btn { display: none; }
+  .bottom-nav-btn {
+    width: 32px;
+    height: 32px;
+  }
+}
+
+
+/* ── 拡張機能ボタンエリア（v2.2.0）────────────────
+   Browserモードの下段ナビで、ブックマーク追加ボタンの左に配置。
+   今後のv2.2.0アップデートで拡張機能ボタンをJSから注入する。
+   空の間は display:none でレイアウトに影響させない。 */
+#ext-btn-area { display: flex; align-items: center; gap: 4px; }
+#ext-btn-area:empty { display: none; }
+
+/* ── 拡張機能一覧パネル（拡張機能ボタンから開く）──────── */
+#ext-panel, #cookie-panel {
+  position: fixed;
+  bottom: calc(var(--bottom-bar-h) + var(--safe-bottom) + 8px);
+  width: 260px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+  z-index: 300;
+  display: none; flex-direction: column;
+  overflow: hidden; padding: 6px 0 8px;
+}
+#ext-panel.open, #cookie-panel.open { display: flex; }
+.ext-panel-header {
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 16px 8px;
+  font-size: 13px; font-weight: 700; color: var(--muted); font-family: var(--font);
+}
+.ext-row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 16px;
+  background: transparent; border: none;
+  color: var(--text); font-size: 14px; font-family: var(--font);
+  cursor: pointer; transition: background 0.1s;
+  text-align: left; width: 100%;
+}
+.ext-row:hover { background: var(--surface3); }
+.ext-row > svg { color: var(--muted); flex-shrink: 0; }
+.ext-row.ext-off { opacity: .55; }
+.ext-row-name { flex: 1; display: flex; align-items: center; gap: 6px; }
+.ext-badge-inline {
+  font-size: 9px; line-height: 1; font-weight: 700;
+  padding: 1px 4px; border-radius: 4px;
+  background: #1d9bf0; color: #fff;
+}
+/* iOS風トグルスイッチ */
+.ext-switch {
+  position: relative; flex-shrink: 0;
+  width: 36px; height: 20px;
+  border-radius: 10px;
+  background: var(--border);
+  transition: background 0.15s;
+}
+.ext-switch::after {
+  content: ''; position: absolute;
+  top: 2px; left: 2px;
+  width: 16px; height: 16px; border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+  transition: transform 0.15s;
+}
+.ext-switch.on { background: #1d9bf0; }
+.ext-switch.on::after { transform: translateX(16px); }
+.ext-panel-note {
+  padding: 8px 16px 2px;
+  font-size: 11px; color: var(--muted); font-family: var(--font);
+}
+
+/* ======= Cookieパネル（v2.3.0） ======= */
+#cookie-panel { right: 8px; width: min(300px, calc(100vw - 16px)); }
+.ck-site { padding: 6px 16px 0; font-size: 14px; font-weight: 700; color: var(--text); font-family: var(--font); word-break: break-all; }
+.ck-count { padding: 0 16px 8px; font-size: 11px; color: var(--muted); font-family: var(--font); }
+.ck-seg { display: flex; gap: 4px; margin: 0 12px 6px; padding: 3px; background: var(--surface3); border-radius: 10px; }
+.ck-seg button { flex: 1; padding: 8px 4px; border: none; border-radius: 8px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; font-family: var(--font); cursor: pointer; }
+.ck-seg button.on { background: #1d9bf0; color: #fff; }
+.ck-note { padding: 0 16px 6px; font-size: 11px; color: var(--muted); font-family: var(--font); min-height: 14px; }
+
+/* ======= スマートフォン操作性・表示最適化（Mobile UX Overhaul） ======= */
+button, a, .strip-tab, .bm-item, .hist-item, .mo-item, .ext-row, .nt-shortcut {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ポップアップパネルの背面タップ用スrim（スマホ時のみ薄暗くして誤操作を防ぐ） */
+#mobile-panel-scrim {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 290;
+  background: rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+@media (max-width: 767px) {
+  #mobile-panel-scrim.open { display: block; }
+}
+
+@media (max-width: 767px) {
+  :root {
+    --tab-strip-h: 42px;
+    --bottom-bar-h: 56px;
+  }
+
+  /* ノッチ・セーフエリア対応（上部タブストリップ） */
+  #tab-strip {
+    height: calc(var(--tab-strip-h) + var(--safe-top));
+    padding-top: var(--safe-top);
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
+  #content-area {
+    top: calc(var(--tab-strip-h) + var(--safe-top));
+  }
+  body.ui-hidden #content-area {
+    top: 0;
+  }
+
+  /* タブのタップ領域と閉じるボタンの押しやすさ改善 */
+  #tab-strip-list {
+    padding: 5px 4px 0;
+    gap: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .strip-tab {
+    min-width: 112px;
+    max-width: 185px;
+    padding: 0 6px 0 10px;
+    border-radius: 11px 11px 0 0;
+    font-size: 12.5px;
+  }
+  .strip-tab-close {
+    width: 24px;
+    height: 24px;
+    opacity: 0.65;
+  }
+  .strip-tab.active .strip-tab-close {
+    opacity: 0.9;
+    background: rgba(128, 128, 128, 0.16);
+  }
+  #tab-strip-new-btn {
+    width: 42px;
+  }
+
+  /* 下部ナビゲーションバー：親指で押しやすい38pxターゲット＆整理された配置 */
+  #bottom-nav {
+    padding: 0 max(6px, env(safe-area-inset-right, 0px)) var(--safe-bottom) max(6px, env(safe-area-inset-left, 0px));
+    gap: 2px;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+  .bottom-nav-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+  }
+  .bottom-nav-btn:active {
+    background: var(--nav-btn-hover-bg);
+    transform: scale(0.94);
+  }
+
+  /* スマホ下部バーは [戻る][進む][アドレスバー][拡張機能][⋯メニュー] に絞り、
+     更新・ホーム・ブックマーク・履歴・共有はすべて ⋯ メニューの上部クイックバーへ集約して
+     アドレスバーを広く見やすく保つ */
+  #reload-btn,
+  #home-btn,
+  #share-btn,
+  #add-bookmark-btn,
+  #bookmark-list-btn,
+  #history-btn {
+    display: none !important;
+  }
+
+  #address-bar-center {
+    height: 40px;
+    margin: 0 4px;
+    padding: 0 14px;
+    border-radius: 20px;
+  }
+  /* iOS Safari フォーカス時の自動ズームを防止（16px必須） */
+  #address-input,
+  #history-search,
+  .nt-search-input {
+    font-size: 16px !important;
+  }
+
+  /* スマホ用ボトムシート風ポップアップパネル（画面外はみ出し・スクロール不能の解消） */
+  #more-options-panel,
+  #bookmark-panel,
+  #history-panel,
+  #cookie-panel,
+  #go-account-menu {
+    left: 8px !important;
+    right: 8px !important;
+    width: auto !important;
+    bottom: calc(var(--bottom-bar-h) + var(--safe-bottom) + 8px) !important;
+    top: auto !important;
+    max-height: min(74vh, calc(100dvh - var(--bottom-bar-h) - var(--safe-bottom) - env(safe-area-inset-top, 0px) - 58px));
+    border-radius: 18px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+  }
+
+  #more-options-panel {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding: 10px 0 8px;
+  }
+
+  /* スマホでも ⋯ メニュー最上部にクイックアクション（更新・ホーム・ブックマーク・履歴）を表示 */
+  .mo-quick-row {
+    display: grid !important;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    padding: 2px 10px 10px;
+  }
+  .mo-quick {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    border-radius: 12px;
+    padding: 10px 4px;
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.15;
+    cursor: pointer;
+  }
+  .mo-quick:active {
+    background: var(--surface3);
+    transform: scale(0.97);
+  }
+
+  .mo-item {
+    padding: 13px 18px;
+    font-size: 15px;
+    min-height: 46px;
+  }
+  .mo-zoom-row {
+    padding: 10px 18px;
+    min-height: 48px;
+  }
+  .zoom-btn {
+    width: 34px;
+    height: 34px;
+    font-size: 18px;
+  }
+
+  /* パネル右上の閉じるボタン（スマホでも片手で閉じやすいように） */
+  .panel-close-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: none;
+    background: var(--surface3);
+    color: var(--muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .panel-close-btn:active { background: var(--border); color: var(--text); }
+
+  /* ブックマーク・履歴の行も指で押しやすい高さ・削除ボタンサイズへ拡大 */
+  .bm-header,
+  .hist-header {
+    padding: 12px 12px 12px 18px;
+  }
+  .bm-item,
+  .hist-item {
+    padding: 11px 12px 11px 18px;
+    min-height: 48px;
+  }
+  .bm-item-del,
+  .hist-item-del {
+    width: 32px;
+    height: 32px;
+    opacity: 0.7;
+  }
+  .hist-search-field {
+    height: 40px;
+  }
+
+  /* 拡張機能パネルもスマホ画面幅に収める */
+  #ext-panel {
+    width: min(280px, calc(100vw - 16px));
+    border-radius: 16px;
+  }
+  .ext-row {
+    min-height: 48px;
+  }
+
+  /* UI再表示ボタンはスマホで押しやすい42px */
+  #show-ui-btn {
+    width: 42px;
+    height: 42px;
+    bottom: calc(14px + var(--safe-bottom));
+    right: 14px;
+  }
+}
+
+@media (min-width: 768px) {
+  .panel-close-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .panel-close-btn:hover { background: var(--surface3); color: var(--text); }
+}
+
+@media (max-width: 380px) {
+  .strip-tab {
+    min-width: 96px;
+  }
+  .bottom-nav-btn {
+    width: 34px;
+    height: 34px;
+  }
+  #address-bar-center {
+    padding: 0 10px;
+  }
+}
+
+/* ======= Chrome-like UI Polish & Smooth Animations ======= */
+:root {
+  --tc-ease: cubic-bezier(0.2, 0, 0, 1);
+  --tc-ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --tc-dur-fast: 140ms;
+  --tc-dur-med: 200ms;
+}
+
+/* トップ読み込みプログレスバー（Chrome風） */
+#tc-progress-bar {
+  position: fixed;
+  top: var(--tab-strip-h);
+  left: 0;
+  width: 0%;
+  height: 2.5px;
+  background: linear-gradient(90deg, var(--accent), var(--accent2));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 55%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 120;
+  border-radius: 0 2px 2px 0;
+}
+body.ui-hidden #tc-progress-bar {
+  top: 0;
+}
+
+/* 再読み込みボタンのスピンアニメーション */
+@keyframes tcSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+#reload-btn.loading svg {
+  animation: tcSpin 0.85s linear infinite;
+  color: var(--accent);
+}
+
+/* タブの滑らかな遷移 */
+.strip-tab {
+  transition: background var(--tc-dur-fast) var(--tc-ease),
+              color var(--tc-dur-fast) var(--tc-ease),
+              border-color var(--tc-dur-fast) var(--tc-ease),
+              box-shadow var(--tc-dur-med) var(--tc-ease),
+              transform var(--tc-dur-fast) var(--tc-ease);
+}
+.strip-tab:active {
+  transform: scale(0.98);
+}
+.strip-tab.active {
+  box-shadow: inset 0 2.5px 0 0 var(--accent), 0 -1px 8px rgba(0, 0, 0, 0.14);
+}
+.strip-tab-close {
+  transition: background var(--tc-dur-fast) var(--tc-ease),
+              color var(--tc-dur-fast) var(--tc-ease),
+              transform var(--tc-dur-fast) var(--tc-ease);
+}
+.strip-tab-close:active {
+  transform: scale(0.86);
+}
+
+/* ボタン・アドレスバーの滑らかなフィードバック */
+#tab-strip-new-btn,
+.bottom-nav-btn,
+.panel-close-btn,
+#show-ui-btn {
+  transition: background var(--tc-dur-fast) var(--tc-ease),
+              color var(--tc-dur-fast) var(--tc-ease),
+              transform var(--tc-dur-fast) var(--tc-ease),
+              opacity var(--tc-dur-fast) var(--tc-ease),
+              box-shadow var(--tc-dur-fast) var(--tc-ease);
+}
+#tab-strip-new-btn:active,
+.bottom-nav-btn:not(:disabled):active,
+.panel-close-btn:active,
+#show-ui-btn:active {
+  transform: scale(0.9);
+  opacity: 0.85;
+}
+
+#address-bar-center {
+  transition: border-color var(--tc-dur-med) var(--tc-ease),
+              background var(--tc-dur-med) var(--tc-ease),
+              box-shadow var(--tc-dur-med) var(--tc-ease);
+}
+#address-bar-center:hover:not(:focus-within) {
+  border-color: color-mix(in srgb, var(--border) 70%, transparent);
+}
+#address-bar-center:focus-within {
+  border-color: var(--accent);
+  background: var(--surface);
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--accent) 28%, transparent), 0 2px 10px rgba(0, 0, 0, 0.16);
+}
+
+/* タブ切り替え時の滑らかなフェード */
+@keyframes tcContentFade {
+  from { opacity: 0.82; }
+  to { opacity: 1; }
+}
+.tab-content.active {
+  animation: tcContentFade 140ms var(--tc-ease-out);
+}
+
+/* フローティングパネルのChrome/iOS風スライド＆フェード＋ぼかし */
+@keyframes tcPanelIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes tcFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+#ext-panel.open,
+#cookie-panel.open,
+#bookmark-panel.open,
+#history-panel.open,
+#more-options-panel.open,
+#zoom-popup.open,
+#go-account-menu.open {
+  animation: tcPanelIn var(--tc-dur-med) var(--tc-ease);
+  transform-origin: bottom center;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.38), 0 1px 0 rgba(255, 255, 255, 0.05) inset;
+}
+#mobile-panel-scrim.open {
+  animation: tcFadeIn var(--tc-dur-fast) var(--tc-ease-out);
+}
+
+/* トグルスイッチ・メニュー項目の滑らかな遷移 */
+.ext-row,
+.mo-item,
+.bm-item,
+.hist-item {
+  transition: background var(--tc-dur-fast) var(--tc-ease),
+              color var(--tc-dur-fast) var(--tc-ease),
+              transform var(--tc-dur-fast) var(--tc-ease);
+}
+.ext-row:active,
+.mo-item:active {
+  transform: scale(0.985);
+}
+.ext-switch {
+  transition: background 200ms var(--tc-ease);
+}
+.ext-switch::after {
+  transition: transform 200ms var(--tc-ease);
+}
+
+/* ニュータブ・ショートカットカードのホバーリフト */
+.nt-shortcut {
+  transition: background var(--tc-dur-med) var(--tc-ease),
+              transform var(--tc-dur-med) var(--tc-ease);
+}
+.nt-shortcut:hover {
+  transform: translateY(-2px);
+}
+.nt-shortcut:active {
+  transform: translateY(0) scale(0.96);
+}
+.nt-shortcut-icon {
+  transition: background var(--tc-dur-med) var(--tc-ease),
+              border-color var(--tc-dur-med) var(--tc-ease),
+              box-shadow var(--tc-dur-med) var(--tc-ease),
+              transform var(--tc-dur-med) var(--tc-ease);
+}
+.nt-shortcut:hover .nt-shortcut-icon {
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.24);
+}
+
+/* ナビゲーションバーの洗練された質感 */
+#bottom-nav {
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition: transform var(--tc-dur-med) var(--tc-ease), opacity var(--tc-dur-med) var(--tc-ease);
+}
+#tab-strip {
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+/* 視差・アニメーション軽減設定への配慮 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ======= タブ復元ボタン・タブ内スピナー・ドラッグ並び替え ======= */
+#tab-strip-reopen-btn {
+  width: 32px;
+  height: var(--tab-strip-h);
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background var(--tc-dur-fast) var(--tc-ease),
+              color var(--tc-dur-fast) var(--tc-ease),
+              opacity var(--tc-dur-fast) var(--tc-ease),
+              transform var(--tc-dur-fast) var(--tc-ease);
+}
+#tab-strip-reopen-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+#tab-strip-reopen-btn:not(:disabled):hover {
+  background: var(--surface2);
+  color: var(--text);
+}
+#tab-strip-reopen-btn:not(:disabled):active {
+  transform: scale(0.9);
+}
+
+.strip-tab-spinner {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  border-top-color: var(--accent);
+  animation: tcSpin 0.75s linear infinite;
+  flex-shrink: 0;
+  display: inline-block;
+}
+.strip-tab.dragging {
+  opacity: 0.45;
+}
+.strip-tab.drag-over {
+  box-shadow: inset 3px 0 0 0 var(--accent);
+}
+
+/* ======= アドレスバー内サイト設定ボタン＆パネル ======= */
+#site-info-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-left: -6px;
+  transition: background var(--tc-dur-fast) var(--tc-ease),
+              color var(--tc-dur-fast) var(--tc-ease),
+              transform var(--tc-dur-fast) var(--tc-ease);
+}
+#site-info-btn:hover {
+  background: var(--nav-btn-hover-bg);
+  color: var(--text);
+}
+#site-info-btn:active {
+  transform: scale(0.9);
+}
+
+#site-panel {
+  position: fixed;
+  bottom: calc(var(--bottom-bar-h) + var(--safe-bottom) + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(300px, calc(100vw - 16px));
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.38);
+  z-index: 300;
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 6px 0 8px;
+}
+#site-panel.open {
+  display: flex;
+  animation: tcPanelIn var(--tc-dur-med) var(--tc-ease);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+.site-ua-section {
+  padding: 6px 14px 10px;
+}
+.site-ua-label {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+/* ======= ページ内検索バー（Chrome風） ======= */
+#find-bar {
+  position: fixed;
+  top: calc(var(--tab-strip-h) + 8px);
+  right: 12px;
+  display: none;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px 6px 12px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  z-index: 320;
+  max-width: calc(100vw - 24px);
+}
+body.ui-hidden #find-bar {
+  top: 8px;
+}
+#find-bar.open {
+  display: flex;
+  animation: tcPanelIn var(--tc-dur-fast) var(--tc-ease);
+}
+#find-input {
+  width: 170px;
+  max-width: 44vw;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text);
+  font-size: 13.5px;
+  font-family: var(--font);
+}
+#find-input::placeholder { color: var(--muted); }
+#find-count {
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 34px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.find-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background var(--tc-dur-fast) var(--tc-ease), color var(--tc-dur-fast) var(--tc-ease), transform var(--tc-dur-fast) var(--tc-ease);
+}
+.find-btn:hover { background: var(--surface3); color: var(--text); }
+.find-btn:active { transform: scale(0.9); }
+
+/* ======= Zen Minimal (Chrome Material You) Redesign — Beta Opt-in ([data-ui="beta"]) ======= */
+[data-ui="beta"] {
+  --tab-strip-h: 40px;
+  --top-bar-h: 48px;
+  --bg: #202124;
+  --surface: #28292e;
+  --surface2: #303136;
+  --surface3: #3c3d43;
+  --border: #3a3b40;
+  --text: #e3e3e3;
+  --muted: #9aa0a6;
+  --accent: #8ab4f8;
+  --accent2: #8ab4f8;
+  --ts-bg: #1c1d21;
+  --ts-tab-bg: transparent;
+  --ts-tab-active: #28292e;
+  --ts-tab-text: #9aa0a6;
+  --ts-tab-active-text: #e8eaed;
+  --ts-border: #2f3036;
+  --nav-bg: #28292e;
+  --nav-border: #36373d;
+  --addr-bg: #1e1f23;
+  --addr-text: #e3e3e3;
+  --addr-placeholder: #8e918f;
+  --nav-btn-color: #c4c7c5;
+  --nav-btn-hover-bg: rgba(255, 255, 255, 0.08);
+}
+
+[data-ui="beta"][data-theme="light"] {
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface2: #f8fafd;
+  --surface3: #edf2fa;
+  --border: #dfe3eb;
+  --text: #1f1f1f;
+  --muted: #5f6368;
+  --accent: #1a73e8;
+  --accent2: #1a73e8;
+  --ts-bg: #dee3ed;
+  --ts-tab-bg: transparent;
+  --ts-tab-active: #ffffff;
+  --ts-tab-text: #444746;
+  --ts-tab-active-text: #1f1f1f;
+  --ts-border: #d3d8e2;
+  --nav-bg: #ffffff;
+  --nav-border: #e0e3eb;
+  --addr-bg: #edf2fa;
+  --addr-text: #1f1f1f;
+  --addr-placeholder: #5f6368;
+  --nav-btn-color: #444746;
+  --nav-btn-hover-bg: rgba(31, 31, 31, 0.07);
+}
+
+/* Chrome風タブストリップ（余計な装飾を排したシームレス接続） */
+[data-ui="beta"] #tab-strip {
+  background: var(--ts-bg);
+  border-bottom: none;
+  padding-right: 4px;
+}
+[data-ui="beta"] #tab-strip-list {
+  padding: 6px 6px 0;
+  gap: 2px;
+}
+[data-ui="beta"] .strip-tab {
+  background: transparent;
+  border: none;
+  border-radius: 10px 10px 0 0;
+  padding: 0 8px 0 12px;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--ts-tab-text);
+  box-shadow: none;
+}
+[data-ui="beta"] .strip-tab:hover:not(.active) {
+  background: color-mix(in srgb, var(--ts-tab-active) 55%, transparent);
+  color: var(--ts-tab-active-text);
+}
+[data-ui="beta"] .strip-tab.active {
+  background: var(--ts-tab-active);
+  color: var(--ts-tab-active-text);
+  font-weight: 500;
+  box-shadow: 0 -1px 4px rgba(0, 0, 0, 0.06);
+}
+[data-ui="beta"] .strip-tab:active {
+  transform: none;
+}
+[data-ui="beta"] #tab-strip-new-btn,
+[data-ui="beta"] #tab-strip-reopen-btn {
+  width: 30px;
+  height: 30px;
+  align-self: center;
+  border-radius: 50%;
+  margin: 2px 2px 0;
+  padding: 0;
+}
+[data-ui="beta"] #tab-strip-new-btn:hover,
+[data-ui="beta"] #tab-strip-reopen-btn:not(:disabled):hover {
+  background: var(--nav-btn-hover-bg);
+}
+
+/* 進捗バー（ネオンや紫グラデーションを排した単色Chromeブルー） */
+[data-ui="beta"] #tc-progress-bar {
+  height: 2px;
+  background: var(--accent);
+  box-shadow: none;
+  border-radius: 0;
+}
+
+/* ナビゲーションボタン（円形ホバー・実Chrome準拠） */
+[data-ui="beta"] .bottom-nav-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+
+/* オムニボックス（Chrome Material You カプセル型・左揃え） */
+[data-ui="beta"] #address-bar-center {
+  height: 34px;
+  border-radius: 999px;
+  padding: 0 12px 0 6px;
+  border: 1.5px solid transparent;
+  background: var(--addr-bg);
+}
+[data-ui="beta"] #address-bar-center:hover:not(:focus-within) {
+  background: color-mix(in srgb, var(--addr-bg) 88%, var(--text) 6%);
+  border-color: transparent;
+}
+[data-ui="beta"] #address-bar-center:focus-within {
+  background: var(--surface);
+  border-color: var(--accent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+[data-ui="beta"] #address-input {
+  text-align: left;
+  font-size: 13.5px;
+}
+[data-ui="beta"] #site-info-btn {
+  margin-left: 0;
+  width: 24px;
+  height: 24px;
+  background: color-mix(in srgb, var(--surface) 75%, transparent);
+  color: var(--muted);
+}
+[data-ui="beta"][data-theme="light"] #site-info-btn {
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+/* ニュータブページ（ライト/ダーク両対応・余白重視のクリーン設計） */
+[data-ui="beta"] .newtab-page {
+  --nt-bg: var(--bg);
+  --nt-surface: var(--surface2);
+  --nt-surface2: var(--surface3);
+  --nt-border: var(--border);
+  --nt-border-hover: var(--muted);
+  --nt-text: var(--text);
+  --nt-muted: var(--muted);
+  --nt-accent: var(--accent);
+  justify-content: center;
+  padding: 24px 20px 64px;
+}
+[data-ui="beta"] .nt-logo {
+  margin-bottom: 24px;
+  gap: 10px;
+}
+[data-ui="beta"] .nt-logo-icon {
+  width: 54px !important;
+  height: 54px !important;
+  border-radius: 14px !important;
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  overflow: hidden;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24) !important;
+}
+[data-ui="beta"]:not([data-theme="light"]) .nt-logo-icon {
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45) !important;
+}
+[data-ui="beta"] .nt-logo-text {
+  font-size: 26px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.02em;
+  color: var(--text) !important;
+  background: none !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+[data-ui="beta"] .nt-search-input-row {
+  border-radius: 999px !important;
+  background: var(--addr-bg) !important;
+  border: 1px solid var(--border) !important;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05) !important;
+  transition: background var(--tc-dur-med) var(--tc-ease),
+              border-color var(--tc-dur-med) var(--tc-ease),
+              box-shadow var(--tc-dur-med) var(--tc-ease);
+}
+[data-ui="beta"] .nt-search-input-row:hover {
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08) !important;
+}
+[data-ui="beta"] .nt-search-input-row:focus-within {
+  background: var(--surface) !important;
+  border-color: var(--accent) !important;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.1) !important;
+}
+[data-ui="beta"] .nt-shortcut {
+  border-radius: 12px;
+}
+[data-ui="beta"] .nt-shortcut-icon {
+  background: var(--surface2) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 50% !important;
+  box-shadow: none !important;
+}
+[data-ui="beta"] .nt-shortcut:hover .nt-shortcut-icon {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1) !important;
+}
+
+/* フローティングパネル（自然な紙質感・過度な影を抑える） */
+[data-ui="beta"] #ext-panel.open,
+[data-ui="beta"] #cookie-panel.open,
+[data-ui="beta"] #bookmark-panel.open,
+[data-ui="beta"] #history-panel.open,
+[data-ui="beta"] #more-options-panel.open,
+[data-ui="beta"] #site-panel.open,
+[data-ui="beta"] #zoom-popup.open,
+[data-ui="beta"] #go-account-menu.open {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16), 0 1px 3px rgba(0, 0, 0, 0.08);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+[data-ui="beta"]:not([data-theme="light"]) #ext-panel.open,
+[data-ui="beta"]:not([data-theme="light"]) #cookie-panel.open,
+[data-ui="beta"]:not([data-theme="light"]) #bookmark-panel.open,
+[data-ui="beta"]:not([data-theme="light"]) #history-panel.open,
+[data-ui="beta"]:not([data-theme="light"]) #more-options-panel.open,
+[data-ui="beta"]:not([data-theme="light"]) #site-panel.open,
+[data-ui="beta"]:not([data-theme="light"]) #zoom-popup.open,
+[data-ui="beta"]:not([data-theme="light"]) #go-account-menu.open {
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
+}
+
+/* ======= Desktop / iPad横向き (768px+): Chrome準拠の上部ツールバー配置 ======= */
+@media (min-width: 768px) {
+  [data-ui="beta"] #bottom-nav {
+    top: calc(var(--tab-strip-h) + var(--safe-top));
+    bottom: auto;
+    height: var(--top-bar-h);
+    padding: 0 10px;
+    border-top: none;
+    border-bottom: 1px solid var(--nav-border);
+    gap: 4px;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  [data-ui="beta"] #content-area {
+    top: calc(var(--tab-strip-h) + var(--top-bar-h) + var(--safe-top));
+    bottom: 0;
+  }
+  [data-ui="beta"] #tc-progress-bar {
+    top: calc(var(--tab-strip-h) + var(--top-bar-h) + var(--safe-top) - 2px);
+  }
+  [data-ui="beta"] #find-bar {
+    top: calc(var(--tab-strip-h) + var(--top-bar-h) + var(--safe-top) + 8px);
+  }
+  [data-ui="beta"] #site-panel,
+  [data-ui="beta"] #ext-panel,
+  [data-ui="beta"] #cookie-panel,
+  [data-ui="beta"] #bookmark-panel,
+  [data-ui="beta"] #history-panel,
+  [data-ui="beta"] #more-options-panel {
+    top: calc(var(--tab-strip-h) + var(--top-bar-h) + var(--safe-top) + 6px);
+    bottom: auto;
+    max-height: calc(100dvh - var(--tab-strip-h) - var(--top-bar-h) - var(--safe-top) - 16px);
+    overflow-y: auto;
+    transform-origin: top center;
+  }
+  [data-ui="beta"] #site-panel {
+    left: 164px;
+    transform: none;
+  }
+  [data-ui="beta"] #more-options-panel,
+  [data-ui="beta"] #bookmark-panel,
+  [data-ui="beta"] #history-panel {
+    right: 12px;
+    left: auto;
+  }
+}
+
+/* ======= タブグループ & タブ単位ミュート（Libreda V1）======= */
+#tab-group-btn {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 9px;
+  margin: 0 4px 0 2px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 140ms var(--tc-ease), border-color 140ms var(--tc-ease);
+}
+#tab-group-btn:hover {
+  background: var(--surface2);
+}
+#tab-group-btn .tg-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+#tab-group-btn .tg-name {
+  max-width: 86px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#tab-group-btn .tg-count {
+  font-size: 10.5px;
+  color: var(--muted);
+  background: var(--surface2);
+  padding: 1px 5px;
+  border-radius: 999px;
+}
+
+#tab-group-panel {
+  position: fixed;
+  top: calc(var(--tab-strip-h) + var(--safe-top) + 6px);
+  left: 8px;
+  width: min(300px, calc(100vw - 16px));
+  max-height: calc(100dvh - var(--tab-strip-h) - var(--safe-top) - 24px);
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+  padding: 10px;
+  z-index: 260;
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+}
+#tab-group-panel.open {
+  display: flex;
+}
+.tg-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 4px;
+}
+.tg-panel-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+.tg-close-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.tg-close-btn:hover { background: var(--surface2); color: var(--text); }
+
+.tg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tg-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+.tg-item:hover { background: var(--surface2); }
+.tg-item.active {
+  background: var(--surface2);
+  border-color: var(--border);
+}
+.tg-item-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.tg-item-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tg-item-count {
+  font-size: 11px;
+  color: var(--muted);
+}
+.tg-item-act {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.tg-item-act:hover { background: var(--surface3); color: var(--text); }
+.tg-item-act.danger:hover { color: #f28b82; }
+
+.tg-move-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 4px 2px;
+  border-top: 1px solid var(--border);
+}
+.tg-move-label {
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.tg-move-select {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--addr-bg, var(--bg));
+  color: var(--text);
+  font-size: 12px;
+  outline: none;
+}
+
+.tg-create-box {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.tg-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--addr-bg, var(--bg));
+  color: var(--text);
+  font-size: 12.5px;
+  outline: none;
+}
+.tg-input:focus { border-color: var(--accent); }
+.tg-colors {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 2px;
+}
+.tg-color-opt {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 120ms ease, border-color 120ms ease;
+}
+.tg-color-opt:hover { transform: scale(1.12); }
+.tg-color-opt.selected {
+  border-color: var(--text);
+  transform: scale(1.12);
+}
+.tg-create-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.tg-create-btn:hover { background: var(--surface3); }
+
+/* ワークスペース内クイックアクション */
+.tg-cg-quick {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.tg-cg-quick-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px dashed var(--border-hover, var(--border));
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+.tg-cg-quick-btn:hover {
+  background: var(--surface2);
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+/* Chrome 風インラインタブグループチップ */
+.cg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  margin: auto 4px auto 6px;
+  border-radius: 7px;
+  border: none;
+  background: var(--cg-color, #8ab4f8);
+  color: #1a1b1e;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  flex-shrink: 0;
+  max-width: 130px;
+  user-select: none;
+  transition: filter 120ms ease, transform 100ms ease, opacity 120ms ease;
+}
+.cg-chip:hover { filter: brightness(1.07); }
+.cg-chip:active { transform: scale(0.97); }
+.cg-chip.is-unnamed {
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border-radius: 50%;
+  justify-content: center;
+}
+.cg-chip-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cg-chip-count {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.16);
+  line-height: 15px;
+}
+.cg-chip.drag-over {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+/* グループ所属タブの Chrome 風ボトムカラーライン */
+.strip-tab.in-cg {
+  position: relative;
+}
+.strip-tab.in-cg::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 0;
+  height: 2.5px;
+  border-radius: 2px 2px 0 0;
+  background: var(--cg-color, #8ab4f8);
+  pointer-events: none;
+}
+
+/* Chrome タブグループ編集ポップオーバー */
+#cg-editor-popover {
+  position: fixed;
+  z-index: 4200;
+  width: 236px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+}
+#cg-editor-popover.open { display: flex; }
+.cg-ed-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text);
+  font-size: 12.5px;
+  outline: none;
+  box-sizing: border-box;
+}
+.cg-ed-input:focus { border-color: var(--accent); }
+.cg-ed-colors {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 2px 2px;
+}
+.cg-ed-color-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 110ms ease, border-color 110ms ease;
+}
+.cg-ed-color-dot:hover { transform: scale(1.14); }
+.cg-ed-color-dot.selected {
+  border-color: var(--text);
+  transform: scale(1.14);
+}
+.cg-ed-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 2px 0;
+}
+.cg-ed-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.cg-ed-item:hover { background: var(--surface2); }
+.cg-ed-item.danger:hover { color: #f28b82; background: rgba(242, 139, 130, 0.12); }
+
+/* Chrome 風タブ右クリックメニュー */
+#tab-ctx-menu {
+  position: fixed;
+  z-index: 4300;
+  min-width: 204px;
+  max-width: 250px;
+  padding: 6px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+}
+#tab-ctx-menu.open { display: flex; }
+.tctx-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.tctx-item:hover { background: var(--surface2); }
+.tctx-item.danger:hover { color: #f28b82; background: rgba(242, 139, 130, 0.12); }
+.tctx-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.tctx-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 2px;
+}
+.tctx-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 4px 9px 2px;
+}
+
+/* タブ単位ミュートボタン */
+.strip-tab-audio {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+  transition: background 120ms ease, color 120ms ease;
+}
+.strip-tab.is-audible .strip-tab-audio {
+  display: inline-flex;
+  color: var(--accent);
+}
+.strip-tab.is-muted .strip-tab-audio {
+  display: inline-flex;
+  color: #f28b82;
+}
+.strip-tab:not(.is-new):hover .strip-tab-audio {
+  display: inline-flex;
+}
+.strip-tab-audio:hover {
+  background: var(--surface3);
+}
+
+/* 新規タブ カスタムショートカット編集 */
+.nt-shortcut-wrap {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+}
+.nt-shortcut-edit-btn {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  padding: 0;
+  transition: opacity 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.nt-shortcut-wrap:hover .nt-shortcut-edit-btn,
+.nt-shortcut-edit-btn:focus-visible { opacity: 1; }
+.nt-shortcut-edit-btn:hover { color: var(--text); border-color: var(--border-hover); }
+@media (hover: none) {
+  .nt-shortcut-edit-btn { opacity: 0.72; }
+}
+
+#nt-shortcut-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(4px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+#nt-shortcut-modal.open { display: flex; }
+.nt-sc-box {
+  width: 100%;
+  max-width: 360px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px 20px 16px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  color: var(--text);
+}
+.nt-sc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 14px;
+}
+.nt-sc-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  margin: 0 0 6px;
+}
+.nt-sc-input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  margin-bottom: 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13.5px;
+  font-family: var(--font);
+  outline: none;
+}
+.nt-sc-input:focus { border-color: var(--accent); }
+.nt-sc-err {
+  min-height: 16px;
+  font-size: 12px;
+  color: var(--err);
+  margin-bottom: 10px;
+}
+.nt-sc-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.nt-sc-actions-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.nt-sc-btn-primary {
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 8px;
+  border: none;
+  background: var(--accent);
+  color: #16181c;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.nt-sc-btn-ghost {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.nt-sc-btn-ghost:hover { color: var(--text); background: var(--surface); }
+.nt-sc-btn-danger {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(242,139,130,0.32);
+  background: transparent;
+  color: var(--err);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.nt-sc-btn-danger:hover { background: rgba(242,139,130,0.12); }
+.nt-sc-reset-row {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: flex-end;
+}
+.nt-sc-reset-btn {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+.nt-sc-reset-btn:hover { color: var(--text); text-decoration: underline; }
+
+/* ── タブ自動スリープ（メモリセーバー） ── */
+.strip-tab.is-sleeping {
+  opacity: 0.62;
+}
+.strip-tab.is-sleeping:hover {
+  opacity: 0.92;
+}
+.strip-tab-sleep-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  color: var(--accent, #8ab4f8);
+  flex-shrink: 0;
+}
+.ext-section-block {
+  padding: 8px 12px 10px;
+}
+#tab-sleep-seg {
+  margin: 0;
+}
+.ext-section-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 8px;
+}
+.ext-sleep-badge {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.ext-mini-action {
+  margin-top: 8px;
+  width: 100%;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.ext-mini-action:hover {
+  background: var(--surface);
+}
+.ext-count-pill {
+  margin-left: auto;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ── 多言語ページ翻訳パネル ── */
+#translate-btn.is-translated {
+  color: var(--accent, #8ab4f8);
+}
+#translate-panel,
+#userscript-panel {
+  position: fixed;
+  z-index: 9500;
+  background: var(--surface2, #292a2d);
+  border: 1px solid var(--border, rgba(255,255,255,0.1));
+  border-radius: 14px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.36);
+  color: var(--text);
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+}
+#translate-panel.open,
+#userscript-panel.open {
+  display: flex;
+}
+#translate-panel {
+  width: min(296px, calc(100vw - 16px));
+}
+.tr-body {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.tr-label {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.tr-select {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface, #202124);
+  color: var(--text);
+  font-size: 13px;
+  outline: none;
+}
+.tr-select:focus {
+  border-color: var(--accent, #8ab4f8);
+}
+.tr-status {
+  font-size: 12px;
+  color: var(--muted);
+  min-height: 18px;
+}
+.tr-actions {
+  display: flex;
+  gap: 8px;
+}
+.tr-btn-primary {
+  flex: 1;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: none;
+  background: var(--accent, #8ab4f8);
+  color: #121417;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tr-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.tr-btn-ghost {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.tr-btn-ghost:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.tr-btn-ghost:not(:disabled):hover {
+  background: var(--surface);
+}
+
+/* ── サイト別カスタム CSS / JS パネル ── */
+#userscript-panel {
+  width: min(360px, calc(100vw - 16px));
+  max-height: min(560px, calc(100dvh - 80px));
+}
+.us-scroll {
+  padding: 10px 12px 12px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.us-section-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+.us-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.us-preset-chip {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.us-preset-chip:hover {
+  border-color: var(--accent, #8ab4f8);
+}
+.us-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.us-empty {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 8px 4px;
+}
+.us-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.us-item-meta {
+  flex: 1;
+  min-width: 0;
+}
+.us-item-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.us-item-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.us-type-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(138, 180, 248, 0.16);
+  color: var(--accent, #8ab4f8);
+}
+.us-item-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.us-item-btn:hover {
+  background: var(--nav-btn-hover-bg, var(--surface2));
+  color: var(--text);
+}
+.us-item-btn.danger:hover {
+  color: var(--err, #f28b82);
+}
+.us-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.us-form-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.us-input,
+.us-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+  outline: none;
+}
+.us-input {
+  height: 32px;
+  padding: 0 9px;
+}
+.us-textarea {
+  padding: 8px 9px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.45;
+  resize: vertical;
+}
+.us-input:focus,
+.us-textarea:focus {
+  border-color: var(--accent, #8ab4f8);
+}
+.us-type-seg {
+  display: flex;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.us-type-seg button {
+  height: 32px;
+  padding: 0 10px;
+  border: none;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.us-type-seg button.active {
+  background: var(--accent, #8ab4f8);
+  color: #121417;
+}
+.us-form-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+@media (max-width: 768px) {
+  #translate-panel,
+  #userscript-panel {
+    left: 8px !important;
+    right: 8px !important;
+    top: auto !important;
+    bottom: calc(var(--bottom-bar-h) + 8px) !important;
+    width: auto !important;
+  }
+}
+
+/* ── 詳細メニュー（#more-options-panel）デザイン刷新 ── */
+#more-options-panel {
+  width: 308px;
+  padding: 8px 0 6px;
+  gap: 0;
+}
+#more-options-panel .mo-quick-row {
+  display: grid !important;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  padding: 2px 8px 8px;
+}
+#more-options-panel .mo-quick {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 10px;
+  padding: 8px 2px 7px;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.14s, border-color 0.14s, transform 0.1s;
+}
+#more-options-panel .mo-quick svg {
+  color: var(--muted);
+  transition: color 0.14s;
+}
+#more-options-panel .mo-quick:hover {
+  background: var(--surface3);
+  border-color: var(--border-hover, var(--border));
+}
+#more-options-panel .mo-quick:hover svg {
+  color: var(--text);
+}
+#more-options-panel .mo-quick:active {
+  transform: scale(0.96);
+}
+#more-options-panel .mo-zoom-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin: 0 8px 6px;
+  padding: 6px 8px 6px 11px;
+}
+#more-options-panel .mo-zoom-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+#more-options-panel .mo-zoom-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+#more-options-panel #zoom-level-display {
+  min-width: 38px;
+  text-align: center;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+#more-options-panel .zoom-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  transition: background 0.14s;
+}
+#more-options-panel .zoom-btn:hover {
+  background: var(--surface3);
+}
+#more-options-panel .mo-zoom-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--border);
+  margin: 0 2px;
+}
+#more-options-panel .mo-section-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  padding: 6px 14px 3px;
+  user-select: none;
+}
+#more-options-panel .mo-item {
+  width: calc(100% - 12px);
+  margin: 1px 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 450;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+#more-options-panel .mo-item svg {
+  order: 0;
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+  flex-shrink: 0;
+  transition: color 0.12s;
+}
+#more-options-panel .mo-item:hover {
+  background: var(--surface3);
+}
+#more-options-panel .mo-item:hover svg {
+  color: var(--text);
+}
+#more-options-panel .mo-item-text {
+  flex: 1;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#more-options-panel .mo-kbd {
+  font-size: 10.5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--muted);
+  opacity: 0.78;
+  flex-shrink: 0;
+}
+#more-options-panel .mo-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 5px 10px;
+}
+#more-options-panel .mo-devtools-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px 8px 4px;
+}
+#more-options-panel .mo-dev-btn {
+  height: 31px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s;
+}
+#more-options-panel .mo-dev-btn:hover {
+  background: var(--surface3);
+  color: var(--text);
+}
+@media (max-width: 767px) {
+  #more-options-panel {
+    width: auto;
+  }
+  #more-options-panel .mo-kbd {
+    display: none;
+  }
+}

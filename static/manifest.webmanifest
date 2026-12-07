@@ -1,6 +1,6 @@
 {
-  "name": "Libreda V1",
-  "short_name": "Libreda V1",
+  "name": "Libreda",
+  "short_name": "Libreda",
   "description": "XR V1 エンジン搭載の高速プロキシブラウザ",
   "id": "/",
   "start_url": "/",

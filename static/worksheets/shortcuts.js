@@ -42,6 +42,16 @@
     }
   }
 
+  function faviconUrl(url) {
+    try {
+      const host = new URL(url).hostname.toLowerCase();
+      if (!host || host === 'localhost') return '';
+      return '/api/favicon?host=' + encodeURIComponent(host);
+    } catch {
+      return '';
+    }
+  }
+
   function load() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -51,18 +61,28 @@
       return parsed
         .filter(s => s && typeof s.url === 'string' && s.url.trim())
         .slice(0, MAX_SHORTCUTS)
-        .map((s, i) => ({
-          id: s.id || ('sc-' + i + '-' + Date.now()),
-          name: String(s.name || s.url).trim().slice(0, 24),
-          url: s.url.trim(),
-        }));
+        .map((s, i) => {
+          const url = s.url.trim();
+          const favicon = (typeof s.favicon === 'string' && s.favicon.trim()) ? s.favicon.trim() : faviconUrl(url);
+          return {
+            id: s.id || ('sc-' + i + '-' + Date.now()),
+            name: String(s.name || url).trim().slice(0, 24),
+            url,
+            favicon,
+          };
+        });
     } catch {
       return DEFAULT_SHORTCUTS.map(s => Object.assign({}, s));
     }
   }
 
   function save(list) {
-    const clean = (Array.isArray(list) ? list : []).slice(0, MAX_SHORTCUTS);
+    const clean = (Array.isArray(list) ? list : []).slice(0, MAX_SHORTCUTS).map(s => ({
+      id: s.id,
+      name: s.name,
+      url: s.url,
+      favicon: (typeof s.favicon === 'string' && s.favicon.trim()) ? s.favicon.trim() : faviconUrl(s.url),
+    }));
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(clean)); } catch {}
     return clean;
   }
@@ -76,12 +96,7 @@
     try { return localStorage.getItem(STORAGE_KEY) !== null; } catch { return false; }
   }
 
-  function iconHtml(sc) {
-    let host = '';
-    try { host = new URL(sc.url).hostname.replace(/^www\./, '').toLowerCase(); } catch {}
-    for (const key of Object.keys(BRAND_SVGS)) {
-      if (host === key || host.endsWith('.' + key)) return BRAND_SVGS[key];
-    }
+  function badgeSvgHtml(sc, host) {
     const ch = (String(sc.name || host || '?').trim().charAt(0) || '?').toUpperCase();
     let hash = 0;
     const src = host || sc.name || 'x';
@@ -93,6 +108,22 @@
       '</svg>';
   }
 
+  function iconHtml(sc) {
+    let host = '';
+    try { host = new URL(sc.url).hostname.replace(/^www\./, '').toLowerCase(); } catch {}
+    for (const key of Object.keys(BRAND_SVGS)) {
+      if (host === key || host.endsWith('.' + key)) return BRAND_SVGS[key];
+    }
+    const fallback = badgeSvgHtml(sc, host);
+    const fav = (sc && typeof sc.favicon === 'string' && sc.favicon.trim()) ? sc.favicon.trim() : faviconUrl(sc && sc.url);
+    if (fav) {
+      return '<img class="sc-favicon-img" src="' + _esc(fav) + '" alt="" loading="lazy" decoding="async" ' +
+        'onerror="this.style.display=\'none\';if(this.nextElementSibling)this.nextElementSibling.style.display=\'inline-flex\';">' +
+        '<span class="sc-favicon-fallback" style="display:none;align-items:center;justify-content:center;">' + fallback + '</span>';
+    }
+    return fallback;
+  }
+
   window.LIBREDA_SHORTCUTS = {
     MAX_SHORTCUTS,
     load,
@@ -100,6 +131,7 @@
     reset,
     isCustomized,
     normalizeUrl,
+    faviconUrl,
     iconHtml,
   };
 })();

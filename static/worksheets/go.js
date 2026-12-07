@@ -1336,10 +1336,21 @@ function decodeProxyUrl(src) {
   if (!src) return '';
   try {
     const idx = src.indexOf('/xr1-service/');
-    if (idx >= 0 && window.XR1) {
+    if (idx >= 0) {
       let rest = src.slice(idx + '/xr1-service/'.length).split('#')[0];
       const q = rest.indexOf('?'); if (q >= 0) rest = rest.slice(0, q);
-      try { return window.XR1.codec.base64.decode(rest); } catch (e) {}
+      const slash = rest.indexOf('/'); if (slash >= 0) rest = rest.slice(0, slash);
+      if (window.XR1 && window.XR1.codec && window.XR1.codec.base64) {
+        try { return window.XR1.codec.base64.decode(rest); } catch (e) {}
+      }
+      try {
+        let b64 = decodeURIComponent(rest).replace(/-/g, '+').replace(/_/g, '/');
+        while (b64.length % 4) b64 += '=';
+        const bin = atob(b64);
+        const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+        const decoded = new TextDecoder('utf-8').decode(bytes);
+        if (/^https?:\/\//i.test(decoded)) return decoded;
+      } catch (e) {}
     }
   } catch {}
   return src;
@@ -1423,13 +1434,14 @@ function syncFrameLocation(tabId, iframe, loc) {
       renderBookmarkBtn();
     }
     addHistoryEntry({ title: tab.title, url: decoded || loc, favicon: tab.favicon || '' });
+    if (typeof applyUserscriptsToFrame === 'function') applyUserscriptsToFrame(iframe, tab);
   } catch(e) {}
 }
 
 // ======= ニュータブHTML (Libreda V1) =======
 function buildNewTabHTML(tabId) {
-  const brandName = 'Libreda V1';
-  const brandIcon = '<img src="/worksheets/libreda-icon.svg" alt="Libreda V1" width="54" height="54" style="display:block;width:100%;height:100%;">';
+  const brandName = 'Libreda';
+  const brandIcon = '<img src="/worksheets/libreda-icon.svg" alt="Libreda" width="54" height="54" style="display:block;width:100%;height:100%;">';
   return `
   <div class="newtab-page" id="nt-${tabId}">
     <div class="nt-logo">
@@ -1552,11 +1564,12 @@ function saveNtShortcutModal(ev) {
     try { name = new URL(url).hostname.replace(/^www\./, ''); } catch { name = url; }
   }
   const list = LIBREDA_SHORTCUTS.load();
+  const favicon = LIBREDA_SHORTCUTS.faviconUrl(url);
   if (_ntEditingScId) {
     const idx = list.findIndex(s => s.id === _ntEditingScId);
-    if (idx >= 0) list[idx] = { id: _ntEditingScId, name: name.slice(0, 24), url };
+    if (idx >= 0) list[idx] = { id: _ntEditingScId, name: name.slice(0, 24), url, favicon };
   } else {
-    list.push({ id: 'sc-' + Date.now(), name: name.slice(0, 24), url });
+    list.push({ id: 'sc-' + Date.now(), name: name.slice(0, 24), url, favicon });
   }
   LIBREDA_SHORTCUTS.save(list);
   refreshAllNtShortcuts();
@@ -2798,6 +2811,11 @@ syncAdblockToSW();
 function applyAllExtensions(frame) {
   // 新しい拡張機能はここに追加する
   applyAdblock(frame);
+  if (typeof applyUserscriptsToFrame === 'function' && frame) {
+    const tid = Number(String(frame.id || '').replace(/^frame-/, ''));
+    const tab = tabs.find(t => t.id === tid) || null;
+    applyUserscriptsToFrame(frame, tab);
+  }
 }
 function scheduleExtensions(frame) {
   applyAllExtensions(frame);
@@ -3467,23 +3485,86 @@ function updateUserscriptCountUi() {
   el.textContent = String(activeCount);
 }
 
+function resolveFrameRealUrl(iframe, tab) {
+  if (iframe) {
+    try {
+      const win = iframe.contentWindow;
+      const uvLoc = win && (win.__uv$location || (win.__uv && win.__uv.location));
+      if (uvLoc && uvLoc.href && /^https?:\/\//i.test(uvLoc.href)) return uvLoc.href;
+    } catch {}
+    try {
+      const cur = iframe.contentWindow && iframe.contentWindow.location && iframe.contentWindow.location.href;
+      if (cur && cur !== 'about:blank') {
+        const dec = decodeProxyUrl(cur);
+        if (/^https?:\/\//i.test(dec)) return dec;
+      }
+    } catch {}
+  }
+  if (tab && tab.displayUrl && /^https?:\/\//i.test(tab.displayUrl)) return tab.displayUrl;
+  if (tab && tab.url) {
+    const dec = decodeProxyUrl(tab.url);
+    if (/^https?:\/\//i.test(dec)) return dec;
+  }
+  if (iframe && iframe.src) {
+    const dec = decodeProxyUrl(iframe.src);
+    if (/^https?:\/\//i.test(dec)) return dec;
+  }
+  return '';
+}
+
 function getCurrentTabHostname() {
   const tab = tabs.find(t => t.id === activeTabId);
   if (!tab || tab.isNew) return '';
-  const raw = tab.displayUrl || decodeProxyUrl(tab.url);
+  const iframe = getActiveProxiedIframe();
+  const raw = resolveFrameRealUrl(iframe, tab);
   try { return new URL(raw).hostname.toLowerCase(); } catch { return ''; }
+}
+
+function normalizeUserscriptHostPattern(part) {
+  let d = String(part || '').trim().toLowerCase();
+  if (!d) return '';
+  if (d === '*') return '*';
+  if (/^https?:\/\//i.test(d)) {
+    try { d = new URL(d).hostname.toLowerCase(); } catch {}
+  } else {
+    d = d.split(/[/?#]/)[0].replace(/:\d+$/, '');
+  }
+  return d.replace(/^\*\./, '').replace(/^www\./, '');
 }
 
 function matchUserscriptHost(pattern, hostname) {
   const p = String(pattern || '*').trim().toLowerCase();
   if (!p || p === '*') return true;
   if (!hostname) return false;
-  const h = hostname.toLowerCase();
+  const h = hostname.toLowerCase().replace(/^www\./, '');
   return p.split(',').some(part => {
-    const d = part.trim().replace(/^\*\./, '');
+    const d = normalizeUserscriptHostPattern(part);
     if (!d) return false;
+    if (d === '*') return true;
     return h === d || h.endsWith('.' + d);
   });
+}
+
+function runUserscriptJs(win, doc, rule) {
+  const code = String(rule.code || '');
+  try {
+    const fn = new Function('window', 'document', 'self', 'globalThis', 'with (window) {\n' + code + '\n}');
+    fn.call(win, win, doc, win, win);
+    return;
+  } catch (e) {
+    if (!(e instanceof SyntaxError)) {
+      console.warn('[Libreda CustomJS]', rule.name, e);
+      if (typeof addLog === 'function') addLog(`CustomJS エラー (${rule.name}): ${e.message || e}`, 'err');
+      return;
+    }
+  }
+  try {
+    const fn2 = new Function('window', 'document', 'self', 'globalThis', code);
+    fn2.call(win, win, doc, win, win);
+  } catch (e2) {
+    console.warn('[Libreda CustomJS]', rule.name, e2);
+    if (typeof addLog === 'function') addLog(`CustomJS エラー (${rule.name}): ${e2.message || e2}`, 'err');
+  }
 }
 
 function applyUserscriptsToFrame(iframe, tab) {
@@ -3493,50 +3574,66 @@ function applyUserscriptsToFrame(iframe, tab) {
     doc = iframe.contentDocument;
     win = iframe.contentWindow;
   } catch { return; }
-  if (!doc) return;
+  if (!doc || !doc.documentElement) return;
+  try {
+    if (win && win.location && win.location.href === 'about:blank') return;
+  } catch {}
 
-  const rawUrl = (tab && (tab.displayUrl || decodeProxyUrl(tab.url))) || decodeProxyUrl(iframe.src);
+  const rawUrl = resolveFrameRealUrl(iframe, tab);
   let hostname = '';
   try { hostname = new URL(rawUrl).hostname.toLowerCase(); } catch {}
 
   const list = loadUserscripts();
   const activeCssIds = new Set();
+  const activeJsIds = new Set();
+  const styleRoot = doc.head || doc.documentElement;
+  if (!(doc.__libredaUsRan instanceof Map)) doc.__libredaUsRan = new Map();
 
   list.forEach(rule => {
     if (!rule || !rule.enabled || !rule.code) return;
     if (!matchUserscriptHost(rule.host, hostname)) return;
     if (rule.type === 'css') {
       activeCssIds.add(rule.id);
-      let style = doc.querySelector(`style[data-libreda-us="${CSS.escape(rule.id)}"]`);
+      let style = null;
+      doc.querySelectorAll('style[data-libreda-us]').forEach(el => {
+        if (el.getAttribute('data-libreda-us') === rule.id) style = el;
+      });
       if (!style) {
         style = doc.createElement('style');
         style.setAttribute('data-libreda-us', rule.id);
-        (doc.head || doc.documentElement).appendChild(style);
+        styleRoot.appendChild(style);
+      } else if (style.parentNode !== styleRoot) {
+        styleRoot.appendChild(style);
       }
       if (style.textContent !== rule.code) style.textContent = rule.code;
     } else if (rule.type === 'js' && win) {
-      if (!doc.__libredaUsRan) doc.__libredaUsRan = new Set();
-      if (doc.__libredaUsRan.has(rule.id)) return;
-      doc.__libredaUsRan.add(rule.id);
-      try {
-        win.Function(rule.code)();
-      } catch (e) {
-        console.warn('[Libreda CustomJS]', rule.name, e);
-      }
+      activeJsIds.add(rule.id);
+      if (doc.__libredaUsRan.get(rule.id) === rule.code) return;
+      doc.__libredaUsRan.set(rule.id, rule.code);
+      runUserscriptJs(win, doc, rule);
     }
   });
 
-  // 無効化・削除された CSS ルールを即時除去
+  // 無効化・削除された CSS ルールを即時除去し、JS 実行済み記録もリセット
   doc.querySelectorAll('style[data-libreda-us]').forEach(el => {
     const id = el.getAttribute('data-libreda-us');
     if (!activeCssIds.has(id)) el.remove();
   });
+  for (const id of Array.from(doc.__libredaUsRan.keys())) {
+    if (!activeJsIds.has(id)) doc.__libredaUsRan.delete(id);
+  }
+}
+
+function applyUserscriptsToAllTabs() {
+  tabs.forEach(tab => {
+    if (!tab || tab.isNew || tab.sleeping) return;
+    const iframe = document.getElementById('frame-' + tab.id);
+    if (iframe) applyUserscriptsToFrame(iframe, tab);
+  });
 }
 
 function applyUserscriptsToActiveTab() {
-  const tab = tabs.find(t => t.id === activeTabId);
-  const iframe = getActiveProxiedIframe();
-  if (iframe && tab) applyUserscriptsToFrame(iframe, tab);
+  applyUserscriptsToAllTabs();
 }
 
 function setUserscriptFormType(type) {
@@ -3583,11 +3680,11 @@ function renderUserscriptList() {
         </div>
       </div>
       <span class="ext-switch ${r.enabled ? 'on' : ''}" role="switch" aria-checked="${r.enabled ? 'true' : 'false'}"
-            onclick="toggleUserscriptRule('${escHtml(r.id)}')" title="${r.enabled ? '無効化' : '有効化'}"></span>
-      <button type="button" class="us-item-btn" onclick="editUserscriptRule('${escHtml(r.id)}')" title="編集" aria-label="編集">
+            onclick="event.stopPropagation();toggleUserscriptRule('${escHtml(r.id)}')" title="${r.enabled ? '無効化' : '有効化'}"></span>
+      <button type="button" class="us-item-btn" onclick="event.stopPropagation();editUserscriptRule('${escHtml(r.id)}')" title="編集" aria-label="編集">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
       </button>
-      <button type="button" class="us-item-btn danger" onclick="deleteUserscriptRule('${escHtml(r.id)}')" title="削除" aria-label="削除">
+      <button type="button" class="us-item-btn danger" onclick="event.stopPropagation();deleteUserscriptRule('${escHtml(r.id)}')" title="削除" aria-label="削除">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
       </button>
     </div>
@@ -3670,29 +3767,33 @@ function deleteUserscriptRule(id) {
 }
 
 const USERSCRIPT_PRESETS = {
-  font_boost: {
-    name: '文字サイズ +15%',
-    host: '*',
-    type: 'css',
-    code: 'html { font-size: 115% !important; }',
-  },
-  unstick_header: {
-    name: '固定ヘッダー解除',
-    host: '__CURRENT__',
-    type: 'css',
-    code: 'header, nav, [class*="sticky"], [class*="fixed"] { position: static !important; }',
-  },
   unlock_copy: {
-    name: 'コピー・右クリック禁止解除',
+    name: 'コピー禁止解除',
     host: '*',
     type: 'js',
-    code: 'document.oncontextmenu = document.oncopy = document.onselectstart = null; const s = document.createElement("style"); s.textContent = "* { user-select: text !important; -webkit-user-select: text !important; }"; (document.head || document.documentElement).appendChild(s);',
-  },
-  dark_filter: {
-    name: '簡易ダーク化フィルター',
-    host: '__CURRENT__',
-    type: 'css',
-    code: 'html { filter: invert(0.92) hue-rotate(180deg) !important; background: #111 !important; } img, video, picture, canvas, svg { filter: invert(1) hue-rotate(180deg) !important; }',
+    code:
+      '(function(){' +
+      'var evs=["contextmenu","copy","cut","selectstart","dragstart"];' +
+      'var clear=function(el){if(!el)return;evs.forEach(function(ev){try{el["on"+ev]=null;}catch(e){}});};' +
+      'clear(window);clear(document);clear(document.body);' +
+      'document.querySelectorAll("[oncontextmenu],[oncopy],[oncut],[onselectstart],[ondragstart]").forEach(clear);' +
+      'if(!window.__libredaUnlockCopy){' +
+      'window.__libredaUnlockCopy=true;' +
+      'evs.forEach(function(ev){' +
+      'window.addEventListener(ev,function(e){e.stopPropagation();},true);' +
+      'document.addEventListener(ev,function(e){e.stopPropagation();},true);' +
+      '});' +
+      'window.addEventListener("keydown",function(e){' +
+      'if((e.ctrlKey||e.metaKey)&&/^[cax]$/i.test(e.key||""))e.stopPropagation();' +
+      '},true);' +
+      '}' +
+      'if(!document.querySelector("style[data-libreda-unlock-copy]")){' +
+      'var s=document.createElement("style");' +
+      's.setAttribute("data-libreda-unlock-copy","1");' +
+      's.textContent="*,*::before,*::after{user-select:text!important;-webkit-user-select:text!important;-moz-user-select:text!important;-ms-user-select:text!important;-webkit-touch-callout:default!important;}";' +
+      '(document.head||document.documentElement).appendChild(s);' +
+      '}' +
+      '})();',
   },
 };
 
@@ -3701,14 +3802,20 @@ function addUserscriptPreset(key) {
   if (!preset) return;
   const host = preset.host === '__CURRENT__' ? (getCurrentTabHostname() || '*') : preset.host;
   const list = loadUserscripts();
-  list.push({
-    id: 'us-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
-    name: preset.name,
-    host,
-    type: preset.type,
-    code: preset.code,
-    enabled: true,
-  });
+  const existing = list.find(r => r && r.name === preset.name && (r.host || '*') === host && r.type === preset.type);
+  if (existing) {
+    existing.code = preset.code;
+    existing.enabled = true;
+  } else {
+    list.push({
+      id: 'us-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+      name: preset.name,
+      host,
+      type: preset.type,
+      code: preset.code,
+      enabled: true,
+    });
+  }
   saveUserscripts(list);
   renderUserscriptList();
   applyUserscriptsToActiveTab();

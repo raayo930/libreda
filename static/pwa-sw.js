@@ -101,7 +101,7 @@ self.addEventListener("fetch", (event) => {
 
 self.addEventListener("push", (event) => {
   event.waitUntil((async () => {
-    let title = "Libreda V1";
+    let title = "Libreda";
     let body = "";
     let icon = "/icons/icon-192.png";
     let data = {};

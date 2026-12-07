@@ -2,18 +2,18 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>Libreda V1</title>
+<title>Libreda</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 
 <!-- ── PWA: ホーム画面に追加 ──────────────────────────────── -->
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0e1117">
-<meta name="description" content="XR V1 エンジン搭載の高速プロキシブラウザ Libreda V1">
+<meta name="description" content="XR V1 エンジン搭載の高速プロキシブラウザ Libreda">
 <!-- iOS (Safari) 向け: スタンドアロン起動・アイコン -->
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Libreda V1">
+<meta name="apple-mobile-web-app-title" content="Libreda">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
 
@@ -219,7 +219,7 @@ main {
   transition: background 0.15s, border-color 0.15s, transform 0.15s; overflow: hidden;
 }
 .shortcut:hover .shortcut-icon { background: var(--surface2); border-color: var(--border-hover); transform: translateY(-2px); }
-.shortcut-icon img { width: 34px; height: 34px; border-radius: 50%; }
+.shortcut-icon img { width: 32px; height: 32px; object-fit: contain; border-radius: 6px; }
 .shortcut-icon.add { color: var(--muted); }
 .shortcut-label {
   font-size: 13px; color: var(--muted); font-weight: 400;
@@ -560,8 +560,9 @@ button, a, .shortcut, .engine-option, .acct-dd-item {
     height: 54px;
   }
   .shortcut-icon img {
-    width: 28px;
-    height: 28px;
+    width: 26px;
+    height: 26px;
+    border-radius: 5px;
   }
   .shortcut-label {
     font-size: 12px;
@@ -606,8 +607,8 @@ button, a, .shortcut, .engine-option, .acct-dd-item {
   <div class="nav-row1">
     <div class="nav-left">
       <a href="index.html" class="nav-logo">
-        <img src="/worksheets/libreda-icon.svg" alt="Libreda V1" width="22" height="22" style="border-radius:6px;display:block;">
-        Libreda V1
+        <img src="/worksheets/libreda-icon.svg" alt="Libreda" width="22" height="22" style="border-radius:6px;display:block;">
+        Libreda
       </a>
       <span class="version-badge" id="version-badge">v1.0</span>
     </div>
@@ -676,9 +677,9 @@ button, a, .shortcut, .engine-option, .acct-dd-item {
 <main>
   <div class="logo-area">
     <div class="logo-icon" style="background:transparent;box-shadow:0 8px 22px rgba(0,0,0,0.45);overflow:hidden;">
-      <img src="/worksheets/libreda-icon.svg" alt="Libreda V1" width="52" height="52" style="display:block;width:100%;height:100%;">
+      <img src="/worksheets/libreda-icon.svg" alt="Libreda" width="52" height="52" style="display:block;width:100%;height:100%;">
     </div>
-    <span class="logo-text">Libreda V1</span>
+    <span class="logo-text">Libreda</span>
   </div>
 
   <div class="search-wrapper" id="searchWrapper">
@@ -725,7 +726,7 @@ button, a, .shortcut, .engine-option, .acct-dd-item {
 <footer>
   <div class="footer-left"></div>
   <div class="footer-right">
-    <span style="color:var(--muted);font-size:13px;">Libreda V1</span>
+    <span style="color:var(--muted);font-size:13px;">Libreda</span>
   </div>
 </footer>
 
@@ -1323,11 +1324,12 @@ function saveShortcutModal(e) {
     try { name = new URL(url).hostname.replace(/^www\./, ''); } catch { name = url; }
   }
   const list = LIBREDA_SHORTCUTS.load();
+  const favicon = LIBREDA_SHORTCUTS.faviconUrl(url);
   if (_editingShortcutId) {
     const idx = list.findIndex(s => s.id === _editingShortcutId);
-    if (idx >= 0) list[idx] = { id: _editingShortcutId, name: name.slice(0, 24), url };
+    if (idx >= 0) list[idx] = { id: _editingShortcutId, name: name.slice(0, 24), url, favicon };
   } else {
-    list.push({ id: 'sc-' + Date.now(), name: name.slice(0, 24), url });
+    list.push({ id: 'sc-' + Date.now(), name: name.slice(0, 24), url, favicon });
   }
   LIBREDA_SHORTCUTS.save(list);
   renderHomeShortcuts();
@@ -1401,7 +1403,7 @@ window.addEventListener('storage', (ev) => {
 <!-- ======= 埋め込みブラウザ オーバーレイ ======= -->
 <div id="browser-overlay" data-open="0" aria-hidden="true">
   <iframe id="browser-frame"
-          title="Libreda V1 Browser"
+          title="Libreda Browser"
           allow="clipboard-read; clipboard-write; fullscreen; autoplay; encrypted-media; picture-in-picture"
           ></iframe>
 </div>

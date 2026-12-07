@@ -21,7 +21,7 @@
 
   const CLOAK_PRESETS = {
     default: {
-      label: 'デフォルト (Libreda V1)',
+      label: 'デフォルト (Libreda)',
       title: '',
       icon: '',
     },
@@ -291,7 +291,7 @@
     const win = window.open('about:blank', '_blank');
     if (!win) return false;
     const { sitename, faviconurl } = getCloakState();
-    const safeTitle = (sitename || 'Libreda V1').replace(/[<>&"]/g, '');
+    const safeTitle = (sitename || 'Libreda').replace(/[<>&"]/g, '');
     const iconTag = faviconurl ? '<link rel="icon" href="' + faviconurl.replace(/"/g, '&quot;') + '">' : '';
     try {
       win.document.open();

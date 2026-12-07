@@ -356,6 +356,89 @@ app.get("/api/preconnect", (req, res) => {
   return res.status(204).end();
 });
 
+const FAVICON_CACHE_MAX = 256;
+const FAVICON_HIT_TTL_MS = 24 * 60 * 60 * 1000;
+const FAVICON_MISS_TTL_MS = 10 * 60 * 1000;
+const FAVICON_MAX_BYTES = 512 * 1024;
+const _faviconCache = new Map();
+
+function _setFaviconCache(host, entry) {
+  if (_faviconCache.size >= FAVICON_CACHE_MAX) {
+    const oldest = _faviconCache.keys().next().value;
+    if (oldest !== undefined) _faviconCache.delete(oldest);
+  }
+  _faviconCache.set(host, entry);
+}
+
+async function _fetchImageCandidate(url) {
+  const r = await fetch(url, {
+    redirect: "follow",
+    headers: {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+      "Accept": "image/avif,image/webp,image/png,image/svg+xml,image/x-icon,image/*;q=0.8,*/*;q=0.5",
+    },
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!r.ok) return null;
+  const ct = String(r.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  const ab = await r.arrayBuffer();
+  if (ab.byteLength < 64 || ab.byteLength > FAVICON_MAX_BYTES) return null;
+  const buf = Buffer.from(ab);
+  if (ct.startsWith("image/")) {
+    return { contentType: ct, body: buf };
+  }
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+    return { contentType: "image/png", body: buf };
+  }
+  if (buf[0] === 0x00 && buf[1] === 0x00 && buf[2] === 0x01 && buf[3] === 0x00) {
+    return { contentType: "image/x-icon", body: buf };
+  }
+  return null;
+}
+
+app.get("/api/favicon", async (req, res) => {
+  let host = String(req.query.host || "").trim().toLowerCase();
+  if (!host && req.query.url) {
+    try { host = new URL(String(req.query.url)).hostname.toLowerCase(); } catch {}
+  }
+  if (!PRECONNECT_HOST_RE.test(host) || host === "localhost" || host.endsWith(".local")) {
+    return res.status(400).end();
+  }
+  try {
+    await resolvePublicHost(host);
+  } catch {
+    return res.status(403).end();
+  }
+
+  const now = Date.now();
+  const cached = _faviconCache.get(host);
+  if (cached && cached.exp > now) {
+    if (!cached.body) return res.status(404).end();
+    res.setHeader("Content-Type", cached.contentType);
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    return res.send(cached.body);
+  }
+
+  let img = null;
+  try {
+    img = await _fetchImageCandidate(`https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`);
+  } catch {}
+  if (!img) {
+    try {
+      img = await _fetchImageCandidate(`https://${host}/favicon.ico`);
+    } catch {}
+  }
+
+  if (!img) {
+    _setFaviconCache(host, { body: null, contentType: "", exp: now + FAVICON_MISS_TTL_MS });
+    return res.status(404).end();
+  }
+  _setFaviconCache(host, { body: img.body, contentType: img.contentType, exp: now + FAVICON_HIT_TTL_MS });
+  res.setHeader("Content-Type", img.contentType);
+  res.setHeader("Cache-Control", "public, max-age=86400");
+  return res.send(img.body);
+});
+
 // 多言語ページ翻訳エンドポイント（プロキシ内ページのテキストを一括翻訳）
 const TRANSLATE_LANG_RE = /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/;
 async function translateViaGtx(q, target, source = "auto") {

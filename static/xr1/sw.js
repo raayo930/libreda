@@ -1292,7 +1292,7 @@ self.addEventListener('fetch', (event) => {
 // ── ブラウザゲーム等のプッシュ・OS 通知ハンドラ（iPadOS PWA 含む） ──
 self.addEventListener('push', (event) => {
   event.waitUntil((async () => {
-    let title = 'Libreda V1';
+    let title = 'Libreda';
     let body = '';
     let icon = '/icons/icon-192.png';
     let data = {};

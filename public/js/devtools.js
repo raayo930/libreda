@@ -1,20 +1,7 @@
-/* ============================================================================
- * Libreda V1 DevTools — Console と Elements を1つに統合した開発者ツール
- *
- *  ・単一のイベントストリーム (store) にログも DOM 変更も通信もすべて流す
- *  ・ログ → エレメント : ログ行の要素チップをクリックで Elements に飛ぶ
- *  ・エレメント → ログ : 選択中の要素に関するログ / 変更履歴(変更前→変更後)を Logs タブに表示
- *  ・ページ内(プロキシ越し iframe)の console / エラー / fetch / XHR を自動収集
- *  ・Elements は MutationObserver でリアルタイム更新、編集・Undo・要素ピッカー対応
- *
- *  公開 API : window.DevTools
- *  互換 API : addLog / setLogStatus / toggleLogPanel / toggleElementsPanel / _elemInspectActive
- * ========================================================================== */
 (function () {
   'use strict';
   if (window.DevTools) return;
 
-  /* ───────────── util ───────────── */
   const LS_KEY = 'tc.devtools.v2';
   const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
   const $ = (sel, root) => (root || document).querySelector(sel);
@@ -74,7 +61,6 @@
     return b;
   }
 
-  /* ───────────── 設定(永続化) ───────────── */
   const DEF = {
     tab: 'console', height: 320, time: 'abs', preserve: false, onlyTab: false, detail: true, detailTab: 'styles',
     levels: { error: true, warn: true, info: true, log: true, debug: true },
@@ -91,8 +77,7 @@
     })));
   }
 
-  /* ───────────── フレーム管理 ───────────── */
-  const frames = new Map(); // tabId -> { tabId, iframe, timer }
+  const frames = new Map();
   function curTabId() { try { return activeTabId; } catch (e) { return null; } }
   function activeFrame() {
     const f = frames.get(curTabId());
@@ -100,7 +85,6 @@
   }
   function docOf(iframe) { return safe(() => iframe.contentDocument || iframe.contentWindow.document, null); }
 
-  /* ═════════════ 1. イベントストア（ログ・DOM変更・通信を全部ここに流す） ═════════════ */
   const store = [];
   const MAX = 1500, MAX_DOM = 300;
   let seq = 0, domCount = 0, pendingWhilePaused = 0, paused = false;
@@ -110,10 +94,6 @@
 
   function isPrim(v) { return v === null || (typeof v !== 'object' && typeof v !== 'function'); }
 
-  /**
-   * イベントを1本のストリームに追加する。
-   * e = { level, cat, args[], tabId?, nodes?[], stack?, net? }
-   */
   function emit(e) {
     e.level = LEVELS.includes(e.level) ? e.level : 'log';
     e.args = e.args || [];
@@ -122,7 +102,7 @@
     e.ts = Date.now();
     e.count = 1;
     e.text = e.text || safe(() => e.args.map(a => (typeof a === 'string' ? a : previewOf(a, 1))).join(' ').toLowerCase(), '');
-    // 直前と同一(プリミティブのみ)なら ×N に折りたたむ
+
     const last = store[store.length - 1];
     if (last && !e.net && !last.net && e.cat !== 'repl' && last.cat === e.cat && last.level === e.level &&
         last.tabId === e.tabId && last.args.length === e.args.length && e.args.every(isPrim) && last.args.every(isPrim) &&
@@ -149,7 +129,6 @@
     if (r) { r.remove(); rowEls.delete(d.id); }
   }
 
-  /* ═════════════ 2. 値のプレビュー / 展開表示 ═════════════ */
   function typeOf(v) {
     if (v === null) return 'null';
     const t = typeof v;
@@ -182,7 +161,7 @@
   function errText(v) {
     return safe(() => (v.name || 'Error') + ': ' + (v.message || ''), String(v));
   }
-  /** 1行プレビュー。depth=1 なら入れ子はさらに短く */
+
   function previewOf(v, depth) {
     try {
       const t = typeOf(v);
@@ -270,7 +249,7 @@
     });
     if (entries.length > MAXK) box.appendChild(h('div', 'dt-prop dt-muted', '… 他 ' + (entries.length - MAXK) + ' 件'));
   }
-  /** console.log("%s は %d", ...) の書式指定に対応 */
+
   function formatArgs(args) {
     if (typeof args[0] !== 'string' || !/%[sdifoOjc%]/.test(args[0])) return args;
     let i = 1;
@@ -289,14 +268,10 @@
     return [s].concat(args.slice(i));
   }
 
-  /* ═════════════ 3. ページ(iframe)への フック: console / error / fetch / XHR ═════════════ */
   const NET_PENDING = new Map();
   function hookWindow(win, f) {
     if (!win || win.__tcDt) return false;
-    // about:blank やプロキシ(UV/XR V1)のハンドラ初期化前に fetch / XHR をラップすると、
-    // 後から走る __uvHook がすでにラップ済みの fetch をさらに上書きする順序ズレや、
-    // 遷移直前の初期 about:blank にフックが干渉する問題が起きる。
-    // プロキシURL配下のフレームでは __uv の初期化完了を待ってからフックする。
+
     try {
       const href = String(win.location && win.location.href || '');
       if (!href || href === 'about:blank') return false;
@@ -305,7 +280,6 @@
     try { Object.defineProperty(win, '__tcDt', { value: true, configurable: true }); } catch (e) { return false; }
     const tabId = f.tabId;
 
-    // console
     const c = safe(() => win.console, null);
     if (c) {
       [['log', 'log'], ['info', 'info'], ['warn', 'warn'], ['error', 'error'], ['debug', 'debug'], ['trace', 'debug'], ['assert', 'error'], ['table', 'log']].forEach(([m, lv]) => {
@@ -332,7 +306,6 @@
       }
     }
 
-    // JS エラー / リソース読み込み失敗 / Promise reject / CSP 違反
     try {
       win.addEventListener('error', ev => {
         try {
@@ -357,7 +330,6 @@
       });
     } catch (e) {}
 
-    // fetch
     try {
       const of = win.fetch;
       if (typeof of === 'function' && !of.__dt) {
@@ -389,7 +361,6 @@
       }
     } catch (e) {}
 
-    // ショートカットを iframe 内でも有効に（キャプチャ段階だとサイトのフォーム送信・Enter処理より先に介入するためバブル段階で登録）
     try { win.addEventListener('keydown', onKey, false); } catch (e) {}
     return true;
   }
@@ -429,7 +400,6 @@
     frameTimer = setTimeout(() => { if (S.tab === 'elements') inspectActive(); }, 250);
   }
 
-  /* ═════════════ 4. パネル UI（DOM 構築） ═════════════ */
   let panel, logList, replInput, statsEl, statusDot, statusText, searchInput, elTree, elDetail, elDetailBody, crumb, qCount;
   const rowEls = new Map();
   const ui = {};
@@ -442,7 +412,6 @@
     const rz = h('div', 'dt-resize'); panel.appendChild(rz);
     bindResize(rz);
 
-    // ── ヘッダ(タブ) ──
     const top = h('div', 'dt-top');
     ui.tabC = h('button', 'dt-tab', 'Console'); ui.tabE = h('button', 'dt-tab', 'Elements');
     ui.tabC.type = ui.tabE.type = 'button';
@@ -489,7 +458,6 @@
     document.documentElement.style.setProperty('--dt-h', S.open ? S.height + 'px' : '0px');
   }
 
-  /* ── Console ペイン ── */
   function buildConsole() {
     const pane = h('div', 'dt-pane'); pane.id = 'dt-console';
     const bar = h('div', 'dt-bar');
@@ -602,13 +570,12 @@
     if (!v) { pendingWhilePaused = 0; rebuildRows(); } else updateStats();
   }
 
-  /* ── ログ行の描画 ── */
   function matchSearch(e) {
     const q = ui.search;
     if (!q) return true;
     if (q.length > 2 && q[0] === '/' && q.lastIndexOf('/') > 0) {
       const i = q.lastIndexOf('/');
-      try { return new RegExp(q.slice(1, i), q.slice(i + 1) || 'i').test(e.text); } catch (err) { /* 不正な正規表現は部分一致へ */ }
+      try { return new RegExp(q.slice(1, i), q.slice(i + 1) || 'i').test(e.text); } catch (err) {  }
     }
     return e.text.includes(q.toLowerCase());
   }
@@ -732,7 +699,6 @@
     document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   }
 
-  /* ── REPL: 現在のページ内で式を評価 ── */
   let lastResult;
   function runRepl(code) {
     emit({ level: 'log', cat: 'repl', args: ['› ' + code] }).repl = true;
@@ -757,7 +723,6 @@
     }
   }
 
-  /* ═════════════ 5. Elements ═════════════ */
   const E = {
     doc: null, win: null, frame: null, rows: new WeakMap(), expanded: new WeakSet(), sel: null, mo: null,
     undo: [], matches: [], mi: -1, sq: '', pick: false, pickOff: null, hover: null,
@@ -809,7 +774,6 @@
   }
   function applyDetailVis() { if (elDetail) elDetail.style.display = S.detail ? '' : 'none'; }
 
-  /* ── 検査対象の取得 / ツリー構築 ── */
   function msgTree(t, err) { elTree.innerHTML = ''; const li = h('li', 'dt-note' + (err ? ' err' : ''), t); elTree.appendChild(li); }
   function inspectActive(force) {
     if (!elTree) return;
@@ -917,7 +881,7 @@
   function toggle(row, deep) {
     const on = !E.expanded.has(row.node);
     expand(row, on);
-    if (deep && on) { // Alt+クリック: 子孫もすべて展開(最大 400 ノード)
+    if (deep && on) {
       let budget = 400;
       const walk = r => visibleKids(r.node).forEach(c => {
         if (c.nodeType !== 1 || budget-- <= 0) return;
@@ -928,7 +892,6 @@
     }
   }
 
-  /* ── 選択 / 公開 ── */
   function select(node, opt) {
     opt = opt || {};
     if (!node || !E.doc) return;
@@ -936,7 +899,7 @@
     E.sel = node;
     let row = E.rows.get(node);
     if (!row && !opt.noReveal) row = revealRow(node);
-    if (!row && node.nodeType === 3) row = E.rows.get(node.parentNode); // インライン表示のテキストは親の行で代用
+    if (!row && node.nodeType === 3) row = E.rows.get(node.parentNode);
     if (row) { row.line.classList.add('selected'); if (!opt.noScroll) safe(() => row.line.scrollIntoView({ block: 'nearest', inline: 'nearest' })); }
     renderCrumb(); renderDetail();
     if (!opt.noHl) highlight(node, true);
@@ -955,7 +918,7 @@
     if (!node) return;
     if (!safe(() => node.isConnected, false)) { emit({ level: 'warn', cat: 'app', args: ['この要素は既にDOMから削除されています: ', '<' + nodeLabel(node) + '>'] }); return; }
     DevTools.open('elements');
-    // 対象ノードが現在検査中の文書に属さない(タブ切替など)場合は検査し直す
+
     if (!E.doc || node.ownerDocument !== E.doc) {
       for (const f of frames.values()) { if (docOf(f.iframe) === node.ownerDocument) { try { if (typeof switchTab === 'function') switchTab(f.tabId); } catch (e) {} } }
       inspectActive(true);
@@ -976,7 +939,6 @@
     crumb.scrollLeft = crumb.scrollWidth;
   }
 
-  /* ── MutationObserver: リアルタイム更新 + 変更ログ ── */
   function startObserver() {
     stopObserver();
     if (!E.doc || !E.win || !E.win.MutationObserver) return;
@@ -1037,7 +999,6 @@
     }
     if (needCrumb) renderCrumb();
 
-    // ── 変更をログのストリームへ（変更前 → 変更後） ──
     let n = 0; const LIM = 20;
     const push = (lvl, node, parts) => { if (n++ < LIM) emit({ level: lvl, cat: 'dom', tabId, nodes: [node], args: parts }); };
     attrs.forEach((m, node) => m.forEach((oldV, name) => {
@@ -1053,7 +1014,6 @@
     if (n > LIM) emit({ level: 'debug', cat: 'dom', tabId, args: ['… ほか ' + (n - LIM) + ' 件のDOM変更'] });
   }
 
-  /* ── ハイライト(画面上のオーバーレイ) ── */
   let overlay = null;
   function ensureOverlay(f) {
     const host = f.iframe.parentElement;
@@ -1093,7 +1053,6 @@
   }
   function hoverNode(node) { E.hover = node; if (node) highlight(node); else if (E.sel) highlight(E.sel); else hideHighlight(); }
 
-  /* ── 要素ピッカー(画面をタップして選択) ── */
   function setPick(on) {
     if (E.pickOff) { E.pickOff(); E.pickOff = null; }
     E.pick = !!on && !!E.doc;
@@ -1115,7 +1074,6 @@
     E.pickOff = () => ok.forEach(f => f());
   }
 
-  /* ── 検索 (セレクタ / XPath / テキスト・属性) ── */
   function findMatches(q) {
     const doc = E.doc, out = [];
     if (!doc || !q) return out;
@@ -1156,7 +1114,6 @@
     select(E.matches[E.mi]);
   }
 
-  /* ── 編集 (属性 / テキスト / HTML / 削除) と Undo ── */
   function pushUndo(label, fn) {
     E.undo.push({ label, fn }); if (E.undo.length > 60) E.undo.shift();
     if (ui.undoBtn) { ui.undoBtn.disabled = false; ui.undoBtn.title = '元に戻す: ' + label; }
@@ -1243,7 +1200,7 @@
     }
     ev.preventDefault();
   }
-  /* ── コンテキストメニュー ── */
+
   function xpathOf(n) {
     const parts = [];
     for (; n && n.nodeType === 1; n = n.parentNode) {
@@ -1292,7 +1249,6 @@
   }
   function hideCtx() { if (ui.ctx) ui.ctx.style.display = 'none'; }
 
-  /* ── 詳細パネル (Styles / Computed / Attrs / Box / Logs) ── */
   function renderDetail() {
     if (!elDetailBody) return;
     const tab = S.detailTab;
@@ -1386,7 +1342,7 @@
   }
   function matchedRules(el) {
     const out = [], win = el.ownerDocument.defaultView;
-    // CSSRule.type は非推奨なので、プロパティの有無で判定する
+
     const walk = (rules, sheet) => {
       Array.from(rules).forEach(r => {
         if (typeof r.selectorText === 'string' && r.style) { if (safe(() => el.matches(r.selectorText), false)) out.push({ r, sheet }); }
@@ -1463,7 +1419,6 @@
     body.appendChild(pos);
   }
 
-  /* ── Logs タブ: この要素に関する全イベント(ログ・変更履歴・通信) ── */
   function logsFor(node) { return store.filter(e => e.nodes && e.nodes.indexOf(node) >= 0); }
   function renderLogsTab(body, node) {
     const list = logsFor(node);
@@ -1481,7 +1436,6 @@
     ui.logsBadge.textContent = n; ui.logsBadge.style.display = n ? '' : 'none';
   }
 
-  /* ═════════════ 6. 開閉 / タブ / ショートカット ═════════════ */
   function showTab(tab) {
     S.tab = tab; saveSettings();
     ui.tabC.classList.toggle('active', tab === 'console'); ui.tabE.classList.toggle('active', tab === 'elements');
@@ -1511,7 +1465,7 @@
     },
     toggle(tab) { (S.open && (!tab || S.tab === tab)) ? this.close() : this.open(tab); },
     isOpen(tab) { return S.open && (!tab || S.tab === tab); },
-    /** タブ切替/ページ遷移後に呼ぶ */
+
     refresh() { if (S.open && S.tab === 'elements') inspectActive(true); else if (S.open) rebuildRows(); },
     onTabChange() { if (!S.open) return; if (S.tab === 'elements') inspectActive(true); else rebuildRows(); },
     watchFrame, hookWindow, reveal: revealInElements, select: n => { DevTools.open('elements'); select(n); },
@@ -1521,7 +1475,6 @@
   };
   window.DevTools = DevTools;
 
-  /* ═════════════ 7. 互換 API（既存コードからの呼び出し用） ═════════════ */
   window.addLog = function (msg, type) {
     const t = type || '';
     const level = t === 'err' || t === 'error' ? 'error' : t === 'warn' ? 'warn' : t === 'stream' ? 'debug' : 'info';
@@ -1536,7 +1489,6 @@
   window.toggleElementsPanel = () => DevTools.toggle('elements');
   window._elemInspectActive = () => { if (S.open && S.tab === 'elements') inspectActive(true); };
 
-  /* ═════════════ 8. 起動 ═════════════ */
   function init() {
     build();
     syncChips(); applyHeight(); applyDetailVis(); setPaused(false);
@@ -1545,7 +1497,7 @@
     $('#dt-elements').style.display = S.tab === 'elements' ? 'flex' : 'none';
     document.addEventListener('keydown', onKey, true);
     window.addEventListener('resize', refreshHighlight);
-    // タブ内の iframe(#frame-<tabId>) を自動検出。go.js が iframe を作り直す経路(新規タブからの遷移など)でも追従する
+
     const scan = () => {
       document.querySelectorAll('iframe[id^="frame-"]').forEach(ifr => {
         const id = parseInt(ifr.id.slice(6), 10);
@@ -1553,11 +1505,11 @@
       });
     };
     scan(); setInterval(scan, 300);
-    // ホスト側の未処理エラーも記録（アプリ自体のデバッグ用）
+
     window.addEventListener('error', ev => { if (!ev.target || ev.target === window) emit({ level: 'error', cat: 'error', tabId: null, args: ['[host] ' + (ev.message || 'error') + (ev.filename ? '  (' + ev.filename.split('/').pop() + ':' + ev.lineno + ')' : '')] }); });
     window.addEventListener('unhandledrejection', ev => emit({ level: 'error', cat: 'error', tabId: null, args: ['[host] Uncaught (in promise) ', isErr(ev.reason) ? errText(ev.reason) : ev.reason] }));
     emit({ level: 'info', cat: 'app', args: ['DevTools 起動  (F12: Elements / Ctrl+Shift+J: Console / Ctrl+Shift+C: 要素選択)'] });
   }
-  // build() は DOM 構築のみ(重い処理なし)。go.js のログ呼び出しより前に使えるよう、body が出来次第すぐ起動
+
   if (document.body) init(); else document.addEventListener('DOMContentLoaded', init, { once: true });
 })();

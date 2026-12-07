@@ -1,12 +1,3 @@
-/* Libreda V1 XR V1 Service Worker 高速化キャッシュ
-   1) UV ランタイム（bundle / client / config / handler）: RAM + CacheStorage 二層キャッシュ。
-   2) 書き換え済み静的アセット（script / style / font / image）:
-      - RAM LRU キャッシュ（最大 16MB・150件）で再ヒットを <1ms に短縮
-      - CacheStorage ハンドルを使い回し、毎回の caches.open() IPC を削減
-      - 同一アセットへの同時重複フェッチを 1 本に集約（in-flight coalescing）
-   3) リンクホバー先読み（Instant Click バッファ）:
-      - ホバー/タッチ開始時にプロキシ経由で次ページ HTML を先読みし、クリック時に即応答（12秒TTL・1回使い切り）
-*/
 (function () {
   var RUNTIME_PREFIX = 'libreda-xr1-runtime-';
   var ASSET_CACHE = 'libreda-xr1-assets-v1';
@@ -20,7 +11,6 @@
   var noStoreUrls = new Set();
   var putCount = 0;
 
-  // CacheStorage ハンドルを使い回す + ディスク存在インデックス（未登録キーの Disk IPC を 0ms でスキップ）
   var _runtimeCachePromise = null;
   var _assetCachePromise = null;
   var diskKnownKeys = null;
@@ -44,7 +34,6 @@
   }
   initDiskIndex();
 
-  // RAM LRU キャッシュ（最大 32MB・350件: X 等の画像多数タイムライン向け）
   var RAM_MAX_BYTES = 32 * 1024 * 1024;
   var RAM_MAX_ITEMS = 350;
   var RAM_MAX_SINGLE = 3 * 1024 * 1024;
@@ -215,7 +204,7 @@
       var headers = new Headers(hit.headers);
       headers.delete(EXPIRES_HEADER);
       var res = new Response(hit.body, { status: hit.status, statusText: hit.statusText, headers: headers });
-      // 次回さらに高速化するため RAM へ昇格
+
       var clone = res.clone();
       clone.arrayBuffer().then(function (buf) {
         var hdrs = [];
@@ -267,7 +256,6 @@
     return res;
   }
 
-  // 同一静的アセットの同時重複リクエスト集約（in-flight coalescing）
   var inFlight = new Map();
   async function coalesceAsset(request, remote, fetcher) {
     if (!remote || !isAssetRequest(request)) return fetcher();
@@ -291,7 +279,6 @@
     return out;
   }
 
-  // リンクホバー先読みバッファ（12秒 TTL・最大6件・1回使い切り）
   var PREFETCH_TTL = 12000;
   var PREFETCH_MAX = 6;
   var prefetchMap = new Map();

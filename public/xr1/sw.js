@@ -1,5 +1,3 @@
-/*global UVServiceWorker,__uv$config*/
-// Libreda V1: XR V1（UV V3ベース）用 Service Worker（広域互換・広告ブロック対応版）
 importScripts('/xr1/xr.bundle.js');
 importScripts('/xr1/xr.config.js');
 importScripts(__uv$config.sw || '/xr1/xr.sw.js');
@@ -12,12 +10,6 @@ importScripts('/xr1/sw-cache.js');
 
 const xr = new UVServiceWorker();
 
-// ── Direct In-SW Bare v3 トランスポート（SharedWorker MessagePort IPC 完全排除） ──
-// UV v3 既定の bareClient.fetch() は毎回 Bare-Mux SharedWorker へ MessagePort 経由で
-// リクエストとレスポンスストリームをチャンク転送するため、X のような大量リクエストページで
-// SharedWorker がボトルネックになる。Service Worker 内から直接 /bare/v3/ へ fetch し、
-// ゼロコピーで ReadableStream を返すことで全 HTTP 通信（HTML/JS/CSS/API/画像/動画）を
-// 互換性 100% 維持のまま高速化する（blob: URL や例外時は元の bareClient へフォールバック）。
 (function attachDirectSwBareClient() {
   if (!xr || !xr.bareClient || typeof xr.bareClient.fetch !== 'function') return;
   const origBareFetch = xr.bareClient.fetch.bind(xr.bareClient);
@@ -27,9 +19,6 @@ const xr = new UVServiceWorker();
   ]);
   const NULL_BODY_STATUS = new Set([101, 204, 205, 304]);
 
-  // ── XR V1 バイナリ多重化 WebSocket クライアント（/xr1-mux）──
-  // 1 本の常時接続 WS 上で GET/HEAD を並列多重化し、ブラウザの 6 並列制限を突破する。
-  // WS 未接続・切断・エラー時は即座に /bare/v3/（HTTP/2 上流）へ無停止フォールバック。
   const MUX_TYPE_REQ = 1;
   const MUX_TYPE_HDR = 2;
   const MUX_TYPE_DATA = 3;
@@ -258,15 +247,13 @@ const xr = new UVServiceWorker();
       h['host'] = u.host;
       h['accept-encoding'] = 'gzip, deflate, br';
 
-      // GET / HEAD（Range 動画シークを除く）は 1 本の常時接続 WS（/xr1-mux）で並列多重化。
-      // WS 未確立時はバックグラウンドで接続しつつ即座に /bare/v3/（HTTP/2 上流）へフォールバック。
       if ((method === 'GET' || method === 'HEAD') && !h['range']) {
         const muxPromise = _muxFetch(u.href, method, h);
         if (muxPromise) {
           try {
             return await muxPromise;
           } catch (muxErr) {
-            // mux 切断・エラー時はそのまま /bare/v3/（HTTP/2）へ無停止フォールバック
+
           }
         }
       }
@@ -313,7 +300,7 @@ const xr = new UVServiceWorker();
       return origBareFetch(remote, init);
     }
   };
-  // SW 起動直後から /xr1-mux を先回り接続し、初回ナビゲーションから多重化経路に乗せる
+
   self.__xr1EnsureMux = _ensureMuxSocket;
   try { _ensureMuxSocket(); } catch (e) {}
 })();
@@ -334,7 +321,6 @@ self.addEventListener('message', (event) => {
   }
 });
 
-// ── サイト別 User-Agent 切替（PC版 / スマホ版） ──
 const SITE_UA_CACHE = 'tc-ext-v1';
 const SITE_UA_KEY = '/__tc_site_ua';
 const UA_DESKTOP = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -387,12 +373,12 @@ self.addEventListener('message', (e) => {
     if (e.waitUntil) e.waitUntil(p);
     return;
   }
-  // リンクホバー/タッチ/pointerdown時のプロキシ先HTML先読み（Instant Click）
+
   if ((d.type === 'libreda-prefetch' || d.type === 'xr1-prefetch-nav') && typeof d.url === 'string' && d.url.indexOf(self.location.origin + __uv$config.prefix) === 0) {
     try {
       const remote = __uv$config.decodeUrl(d.url.slice((self.location.origin + __uv$config.prefix).length).split('#')[0]);
       if (!remote || !/^https?:\/\//i.test(remote)) return;
-      // 認証・Cloudflare チャレンジ・ログアウト系は先読みしない
+
       if (/accounts\.google\.com|challenges\.cloudflare\.com|\/cdn-cgi\/|logout|signout/i.test(remote)) return;
       const req = new Request(d.url, { method: 'GET', credentials: 'same-origin', redirect: 'follow' });
       const fakeEvent = { request: req, waitUntil: (pr) => { if (e.waitUntil) e.waitUntil(pr); } };
@@ -429,10 +415,6 @@ const STRIP_SEC_RESPONSE_HEADERS = [
   'reporting-endpoints',
 ];
 
-// ── High-Entropy Client Hints（Scramjet 方式: ターゲットオリジン単位で Accept-CH を記憶・送信） ──
-// Cloudflare Managed Challenge 等は Accept-CH で Sec-CH-UA-Arch / Bitness / Full-Version-List 等を要求する。
-// プロキシではブラウザがプロキシオリジン宛にしか高エントロピーヒントを送らないため、SW 側で
-// navigator.userAgentData.getHighEntropyValues() から実ブラウザの値を取得し、要求したオリジンへ送る。
 const XR_HIGH_ENTROPY_HINTS = {
   'sec-ch-ua-arch': { key: 'architecture', kind: 'string' },
   'sec-ch-ua-bitness': { key: 'bitness', kind: 'string' },
@@ -518,17 +500,6 @@ const XR_PRIORITY_BY_DEST = {
 
 const JS_MIME_RE = /^(application\/(javascript|x-javascript|ecmascript)|text\/(javascript|ecmascript|jscript|js))\b/i;
 
-// ── YouTube BotGuard（attestation）対策 ──
-// YouTube は BotGuard チャレンジを実行して得た integrity token から再生用の PO トークンを作る。
-// チャレンジ発行（Create）とトークン発行（GenerateIT）は、リクエストの Origin / Referer と、チャレンジを実際に
-// 実行したページのオリジンとの一致を検証する。プロキシ配下ではヘッダーが youtube.com、実行オリジンがプロキシに
-// なるため検証に落ち、`GenerateIT` がフォールバックトークンしか返さない。正規の PO トークンが無いと動画サーバーは
-// 先頭 60 秒分しか配信せず、エラーも出ないまま 59〜60 秒で再生が止まる。対策として:
-//  1. Create / GenerateIT から Origin / Referer を外す（オリジンに束縛されないチャレンジになる）
-//  2. HTML に `window.ytAtN({'R': '<att/get 応答 JSON>'})` で埋め込まれた発行済みチャレンジ
-//     （bgChallenge。youtube.com に束縛済み）を除去
-//  3. 埋め込みチャレンジ前提の共有インスタンス（html5_use_shared_owl_instance）を無効化し、
-//     プレーヤー自身に 1. の Create を呼ばせる
 const YT_ATT_HOST_RE = /(^|\.)(youtube\.com|youtube-nocookie\.com)$/i;
 const YT_ATT_LITERAL_RE = /(ytAtN\(\s*\{\s*'R'\s*:\s*')((?:[^'\\]|\\[\s\S])*)(')/;
 const YT_BG_HOST_RE = /(^|\.)(youtube\.com|youtube-nocookie\.com|googleapis\.com)$/i;
@@ -588,7 +559,6 @@ function patchYtBotGuardHtml(html) {
   }
 }
 
-// ── 1) リクエスト送信前フック（request） ──
 xr.on('request', (event) => {
   try {
     const ctx = event.data;
@@ -596,7 +566,6 @@ xr.on('request', (event) => {
     const targetUrl = ctx.url instanceof URL ? ctx.url : new URL(String(ctx.url));
     const h = ctx.headers;
 
-    // 不正な Referer / Origin（about:blank, null, プロキシ自身のオリジン）を除去してターゲット基準に補正
     if (h.referer && (/^about:/i.test(h.referer) || h.referer.startsWith(self.location.origin))) {
       delete h.referer;
     }
@@ -618,9 +587,6 @@ xr.on('request', (event) => {
     const isAppTopFrameNav = (reqDest === 'document') || isGoogleTopAuthNav ||
       (reqDest === 'iframe' && (!origRef || origRef.indexOf(self.location.origin + __uv$config.prefix) !== 0));
 
-    // POST 等の状態変更リクエストや API 通信で Origin / Referer が欠けていると
-    // CSRF 保護（Call of War ログイン・登録、G123 認証 API 等）で 400 / 403 エラーになるため補完する。
-    // ただし初回トップレベル GET ナビゲーションには不自然な自己 Referer を付けない（Google / Cloudflare 対策）。
     if (!h.referer && (isMutating || !isAppTopFrameNav)) {
       h.referer = targetUrl.origin + '/';
     }
@@ -632,10 +598,9 @@ xr.on('request', (event) => {
       }
     }
 
-    // Sec-Fetch-* / Priority / High-Entropy Client Hints 補完（Chrome 挙動準拠・Scramjet 方式）
     const isTrustworthy = _xrIsTrustworthyUrl(targetUrl);
     if (!isTrustworthy) {
-      // 平文 HTTP（loopback 除く）には Sec-Fetch-* と Sec-CH-UA* を送らない（実 Chrome と一致）
+
       delete h['sec-fetch-dest'];
       delete h['sec-fetch-mode'];
       delete h['sec-fetch-site'];
@@ -686,12 +651,12 @@ xr.on('request', (event) => {
       if (h['sec-fetch-site'] === 'cross-site' && !h['sec-fetch-storage-access']) {
         h['sec-fetch-storage-access'] = 'none';
       }
-      // RFC 9218 Priority ヘッダー（Chrome 準拠）
+
       if (!h.priority) {
         const effDest = isAppTopFrameNav ? 'document' : (reqDest || 'empty');
         if (XR_PRIORITY_BY_DEST[effDest]) h.priority = XR_PRIORITY_BY_DEST[effDest];
       }
-      // High-Entropy Client Hints: 同一オリジンまたはトップナビ時のみ、Accept-CH で要求されたヒントを付与
+
       const hintsAllowed = isAppTopFrameNav || h['sec-fetch-site'] === 'same-origin' || h['sec-fetch-site'] === 'none';
       if (!hintsAllowed) {
         for (const name in XR_HIGH_ENTROPY_HINTS) delete h[name];
@@ -705,7 +670,6 @@ xr.on('request', (event) => {
       }
     }
 
-    // YouTube BotGuard: Create / GenerateIT には Origin / Referer を付けない（理由は上の「YouTube BotGuard 対策」参照）
     if (method === 'POST' && YT_BG_HOST_RE.test(targetUrl.hostname) && YT_BG_PATH_RE.test(targetUrl.pathname)) {
       delete h.origin;
       delete h.referer;
@@ -736,13 +700,6 @@ xr.on('request', (event) => {
   } catch (e) {}
 });
 
-// ── 2) レスポンス改変前フック（beforemod） ──
-// - UV 標準の `uv.sw.js` は `Promise.resolve(t.cookie.setCookies(...))` を await せずに応答を返すため、
-//   ログイン/登録 POST 直後のリダイレクトや次リクエスト・WebSocket で IndexedDB にまだ Cookie が書かれておらず、
-//   セッションが剥がれる致命的な競合がある。ここで Set-Cookie を先に IndexedDB へ書き込み・通知まで完了させておけば
-//   確定後に応答が返る。
-// - DuckDuckGo 等が HTML を HTTP 202 Accepted で返す場合の 200 正規化
-// - ES Module（`<script type="module">` / 動的 `import()`）の Strict MIME チェック失敗を防止
 xr.on('beforemod', async (event) => {
   try {
     const resCtx = event.data;
@@ -752,14 +709,12 @@ xr.on('beforemod', async (event) => {
     const targetUrl = resCtx.url instanceof URL ? resCtx.url : new URL(String(resCtx.url));
     const ct = String(resCtx.getHeader('content-type') || '');
 
-    // Set-Cookie の同期コミットを保証するために事前保存を保持（後段 response でも await できるよう Promise を記録）
     if (resCtx.headers['set-cookie'] && resCtx.ultraviolet && resCtx.ultraviolet.cookie) {
       const uv = resCtx.ultraviolet;
       const rawSetCookie = resCtx.headers['set-cookie'];
       try { self.TCSwCache.markNoStore(targetUrl.href); } catch (_) {}
       delete resCtx.headers['set-cookie'];
-      // UV はページへ注入する document.cookie の初期値を「リクエスト前に読んだ Cookie」から作るため、
-      // HTML 応答自身の Set-Cookie がそのページの document.cookie に入らない。注入用の直列化にも反映する。
+
       if (typeof uv.cookie.withSetCookies === 'function') {
         const serialize = uv.cookie.serialize;
         uv.cookie.serialize = (cookies, meta, js) => {
@@ -785,14 +740,13 @@ xr.on('beforemod', async (event) => {
       resCtx.statusText = 'OK';
     }
 
-    // YouTube: ページ埋め込みの BotGuard チャレンジを除去（理由は上の「YouTube BotGuard 対策」参照）
     if (/text\/html/i.test(ct) && (dest === 'document' || dest === 'iframe' || dest === 'frame') &&
         YT_ATT_HOST_RE.test(targetUrl.hostname) && resCtx.raw && typeof resCtx.raw.text === 'function') {
       const raw = resCtx.raw;
       const origText = raw.text.bind(raw);
       raw.text = async () => {
         let html = patchYtBotGuardHtml(await origText());
-        // 再生トークンの証明が拒否される環境では、MSE を使わない再生に切り替える（理由は yt-fallback.js 参照）
+
         try {
           if (self.TCYtFallback.isMobileHost(targetUrl.hostname) && await self.TCYtFallback.active()) {
             html = self.TCYtFallback.patchHtml(html);
@@ -802,8 +756,6 @@ xr.on('beforemod', async (event) => {
       };
     }
 
-    // ファイルダウンロード（Content-Disposition: attachment）は HTML/JS/CSS 書き換えを行うと
-    // 保存ファイルの中身が破損するため、書き換えを完全にスキップしてそのまま返す。
     const rawCd = String(resCtx.getHeader('content-disposition') || '');
     if (/^\s*attachment\b/i.test(rawCd)) {
       const headers = { ...resCtx.headers };
@@ -830,11 +782,6 @@ xr.on('beforemod', async (event) => {
   } catch (e) {}
 });
 
-// ── 3) 最終レスポンスフック（response） ──
-// - UV 標準の `content-disposition: inline; filename="..."` 自動付与バグ（ファイル保存ダイアログ誤爆）を除去
-// - 圧縮関連ヘッダー・セキュリティ制限ヘッダーの完全除去（206 Partial Content のみ非圧縮時の content-length を維持）
-// - SharedWorker（destination === 'sharedworker'）にも UV スクリプト注入と書き換えを適用
-// - CORS 許可ヘッダーを付与し、プロキシ内からの fetch / フォント / WebGL アセット取得を全面許可
 xr.on('response', (event) => {
   try {
     const resCtx = event.data;
@@ -855,8 +802,6 @@ xr.on('response', (event) => {
       delete resCtx.headers[h];
     }
 
-    // Accept-CH / Critical-CH から UA ヒントをターゲットオリジン単位で記録し、
-    // ブラウザへは UA ヒントを除外して返す（プロキシオリジンへの誤適用・二重リスタート防止）
     try {
       const targetUrl = resCtx.request && resCtx.request.url;
       const acceptCh = resCtx.getHeader('accept-ch');
@@ -884,8 +829,6 @@ xr.on('response', (event) => {
     resCtx.headers['access-control-allow-headers'] = '*';
     resCtx.headers['access-control-expose-headers'] = '*';
 
-    // ES Module Worker（narrow.one 等）は `importScripts(...)` が構文/実行エラーになるため、
-    // UV が先頭に注入した `importScripts(...)` を取り除いて ES Module として正常起動させる
     if ((dest === 'worker' || dest === 'sharedworker') && typeof resCtx.body === 'string' &&
         resCtx.body.indexOf('importScripts(') !== -1 &&
         /(?:^|[;\n])\s*(?:import|export)\s+(?:\*|\{|[\w$]+\s+from|default\b|const\b|let\b|var\b|function\b|class\b|async\b|['"])/m.test(resCtx.body)) {
@@ -910,7 +853,6 @@ xr.on('response', (event) => {
 const IMA_SDK_RE = /^https?:\/\/imasdk\.googleapis\.com\/js\/sdkloader\//i;
 const NICO_HOST_RE = /(^|\.)nicovideo\.jp$/i;
 
-// リクエストを出したページ（プロキシ先）のホスト名。分からなければ空文字。
 async function requestPageHost(event) {
   const base = self.location.origin + __uv$config.prefix;
   const hostOf = (url) => {
@@ -948,8 +890,6 @@ function sanitizeFinalResponse(res, dest) {
   });
 }
 
-// 書き換え漏れした相対パスが `/xr1-service/` 無しで同一オリジンへ飛んできた際、
-// referrer が `/xr1-service/` 配下なら元サイトの URL に復元してプロキシへ救済ルーティングする
 const APP_OWN_PREFIXES = [
   '/xr1/',
   '/xr1-service/',
@@ -1019,12 +959,6 @@ function tryRescueUnrewrittenRequest(event) {
   }
 }
 
-// ── 画像・フォント向け ダイレクト Bare 高速経路（X / 画像多数サイト向け） ──
-// 通常の xr.fetch() は毎回 IndexedDB Cookie 読込 + Bare-Mux SharedWorker への MessagePort IPC +
-// ReadableStream チャンク転送を経由するため、X のように数十枚の画像を並列読込するページで
-// SharedWorker がボトルネックになる。
-// GET の image / font は Service Worker から /bare/v3/ へ直接 fetch してゼロコピーストリーミングし、
-// 401/403（認証が必要な非公開画像等）や例外時のみ通常の xr.fetch() へ自動フォールバックする。
 const FAST_CDN_HOST_RE = /(^|\.)(twimg\.com|ytimg\.com|ggpht\.com|googleusercontent\.com|discordapp\.com|discordapp\.net|githubusercontent\.com|imgur\.com|redd\.it|pximg\.net|nimg\.jp|wikimedia\.org|cloudfront\.net|akamaized\.net|fastly\.net|jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com)$/i;
 
 async function fastFetchMediaAsset(req, remote, dest) {
@@ -1062,7 +996,7 @@ async function fastFetchMediaAsset(req, remote, dest) {
     };
     if (refStr) {
       try {
-        // 公開 CDN 画像には Referer を最小限（オリジンのみ）にしてキャッシュヒット率を維持
+
         upHeaders.referer = FAST_CDN_HOST_RE.test(curUrl.hostname)
           ? (new URL(refStr).origin + '/')
           : refStr;
@@ -1088,7 +1022,6 @@ async function fastFetchMediaAsset(req, remote, dest) {
       rawHdrs = JSON.parse(bareRes.headers.get('x-bare-headers') || '{}');
     } catch (e) {}
 
-    // リダイレクト追従（最大3回）
     if ((status === 301 || status === 302 || status === 303 || status === 307 || status === 308)) {
       const locKey = Object.keys(rawHdrs).find((k) => k.toLowerCase() === 'location');
       const locVal = locKey ? (Array.isArray(rawHdrs[locKey]) ? rawHdrs[locKey][0] : rawHdrs[locKey]) : '';
@@ -1103,7 +1036,6 @@ async function fastFetchMediaAsset(req, remote, dest) {
       return null;
     }
 
-    // 認証必須（401/403）やエラー時は通常 UV（Cookie 付き）へフォールバック
     if (status === 401 || status === 403 || status >= 500) return null;
 
     const outHeaders = new Headers();
@@ -1147,17 +1079,14 @@ async function handleRequest(event) {
   }
 
   if (xr.route(event)) {
-    // YouTube が読み込む Web Animations ポリフィルはプロキシ内で
-    // 「Cannot read properties of null (reading 'cancel')」を連発して描画を止める。
-    // モダンブラウザは標準対応なので、ポリフィルだけ空スクリプトに差し替える。
+
     let remote = '';
     let rescuedSelfOriginReq = null;
     try {
       const pref = self.location.origin + __uv$config.prefix;
       const rawSeg = event.request.url.slice(pref.length);
       remote = __uv$config.decodeUrl(rawSeg);
-      // 1) /xr1-service/static/img/coin.svg のように未エンコードの相対パスが混入した場合（narrow.one 等）を
-      //    リファラ元のデコード済み URL 基準で自動解決して救済（500 エラー防止）
+
       if ((!remote || !/^https?:\/\//i.test(remote)) && rawSeg) {
         const ref = event.request.referrer || '';
         if (ref.indexOf(pref) === 0) {
@@ -1184,8 +1113,7 @@ async function handleRequest(event) {
           }
         }
       }
-      // 2) Discord 等のインラインスクリプトが /cdn-cgi/... をプロキシ自身のオリジン基準でエンコードして
-      // 404 になるケース（例: http://127.0.0.1:3000/cdn-cgi/challenge-platform/...）をリファラ元オリジンへ救済
+
       if (!rescuedSelfOriginReq && remote && remote.indexOf(self.location.origin + '/') === 0) {
         const selfPath = remote.slice(self.location.origin.length);
         if (!/^\/(xr1\/|xr1-service\/|worksheets\/|pages\/(?:browser|news|settings)\.html|icons\/|bare\/|api\/)/.test(selfPath)) {
@@ -1219,16 +1147,13 @@ async function handleRequest(event) {
           headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=86400' },
         });
       }
-      // YouTube: MSE を使わない再生が失敗したというページからの知らせ（理由は yt-fallback.js 参照）
+
       if (self.TCYtFallback.isFailSignal(remote)) {
         const code = (/[?&]code=(\d+)/.exec(remote) || [])[1] || '?';
         await self.TCYtFallback.fail('video error ' + code);
         return new Response(null, { status: 204 });
       }
-      // ニコニコ動画: Google IMA SDK（動画広告）はプロキシ配下では広告を再生できず、完了・失敗の通知も返さない。
-      // そのためプレロール広告の終了を待つプレーヤーが、本編を再生しないまま止まる。
-      // SDK 本体を空スクリプトにして「広告なし」として本編へ進ませる（広告ブロックの ON/OFF に依存させない）。
-      // `google.ima` 未定義を想定していないサイトを壊さないよう、動作確認済みのニコニコ動画のページに限定する。
+
       if (IMA_SDK_RE.test(remote) && NICO_HOST_RE.test(await requestPageHost(event))) {
         return new Response('/* Libreda V1: IMA SDK disabled (video ads cannot play through the proxy) */', {
           status: 200,
@@ -1237,7 +1162,7 @@ async function handleRequest(event) {
       }
     } catch (e) {}
     const dest = event.request.destination;
-    // YouTube: 動画データの要求に入っている再生トークンを、サーバー発行のものへ載せ替える（非 YouTube は即時スキップ）
+
     let proxied = rescuedSelfOriginReq ? { request: rescuedSelfOriginReq } : event;
     let potNote = '';
     if (remote && (remote.indexOf('youtube') !== -1 || remote.indexOf('googlevideo') !== -1 || remote.indexOf('youtu.be') !== -1)) {
@@ -1264,7 +1189,7 @@ async function handleRequest(event) {
           self.__tcCookieInvalidate();
         }
         return self.TCSwCache.coalesceAsset(proxied.request, remote, async () => {
-          // 画像・フォントは Bare-Mux SharedWorker IPC を飛ばすダイレクト高速経路を優先
+
           if (proxied.request.method === 'GET' && (dest === 'image' || dest === 'font')) {
             try {
               const fast = await fastFetchMediaAsset(proxied.request, remote, dest);
@@ -1304,7 +1229,6 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(handleRequest(event));
 });
 
-// ── ブラウザゲーム等のプッシュ・OS 通知ハンドラ（iPadOS PWA 含む） ──
 self.addEventListener('push', (event) => {
   event.waitUntil((async () => {
     let title = 'Libreda';

@@ -317,7 +317,6 @@
     openAboutBlank(window.location.href);
   }
 
-  // パニックキー監視（全ページ共通）
   document.addEventListener('keydown', (e) => {
     const pk = (localStorage.getItem('panicKey') || '').trim();
     if (!pk) return;
@@ -333,7 +332,6 @@
     }
   }, true);
 
-  // ページ離脱確認（全ページ共通）
   window.addEventListener('beforeunload', (e) => {
     if (localStorage.getItem('onbeforeunload') === 'true') {
       e.preventDefault();
@@ -342,29 +340,124 @@
     }
   });
 
-  // システムテーマ変化・他タブからの設定変更に追従
   try {
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
       if ((localStorage.getItem('go_theme') || 'dark') === 'system') applyTheme('system');
     });
   } catch {}
 
+  const NEWS_SEEN_KEY = 'libreda_news_seen';
+
+  function computeNewsDigest(md) {
+    if (typeof md !== 'string') return '';
+    const lines = md.split(/\r?\n/);
+    let start = -1;
+    for (let i = 0; i < lines.length; i++) {
+      if (/^#{1,2}\s+更新履歴\s*$/.test(lines[i])) { start = i + 1; break; }
+    }
+    if (start === -1) return '';
+    let end = lines.length;
+    for (let i = start; i < lines.length; i++) {
+      if (/^#\s+/.test(lines[i]) || /^##\s+(?!v[0-9])/i.test(lines[i])) { end = i; break; }
+    }
+    const body = lines.slice(start, end).map(l => l.trim()).filter(Boolean).join('\n');
+    if (!body) return '';
+    let h = 2166136261;
+    for (let i = 0; i < body.length; i++) {
+      h ^= body.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(36) + ':' + body.length;
+  }
+
+  function ensureNewsDotStyle() {
+    if (document.getElementById('libreda-news-dot-style')) return;
+    const style = document.createElement('style');
+    style.id = 'libreda-news-dot-style';
+    style.textContent =
+      '.nav-btn.has-news-unread{position:relative;}' +
+      '.news-unread-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#3b82f6;box-shadow:0 0 0 2px rgba(59,130,246,0.28);flex-shrink:0;margin-left:2px;}';
+    (document.head || document.documentElement).appendChild(style);
+  }
+
+  function findNewsNavLinks() {
+    return Array.from(document.querySelectorAll('a.nav-btn[href]')).filter(a => {
+      const href = String(a.getAttribute('href') || '');
+      return /(?:^|\/)news\.html(?:[?#]|$)/i.test(href);
+    });
+  }
+
+  function setNewsUnreadDot(show) {
+    const links = findNewsNavLinks();
+    if (!links.length) return;
+    if (show) ensureNewsDotStyle();
+    links.forEach(link => {
+      const existing = link.querySelector('.news-unread-dot');
+      if (show) {
+        link.classList.add('has-news-unread');
+        if (!existing) {
+          const dot = document.createElement('span');
+          dot.className = 'news-unread-dot';
+          dot.setAttribute('aria-label', '未読のニュースあり');
+          link.appendChild(dot);
+        }
+      } else {
+        link.classList.remove('has-news-unread');
+        if (existing) existing.remove();
+      }
+    });
+  }
+
+  let _latestNewsDigest = '';
+
+  function markNewsSeen(md) {
+    const digest = computeNewsDigest(md);
+    if (!digest) return;
+    _latestNewsDigest = digest;
+    try { localStorage.setItem(NEWS_SEEN_KEY, digest); } catch {}
+    setNewsUnreadDot(false);
+  }
+
+  async function syncNewsUnreadBadge() {
+    const links = findNewsNavLinks();
+    if (!links.length) return;
+    if (location.pathname.indexOf('news.html') !== -1) {
+      setNewsUnreadDot(false);
+      return;
+    }
+    try {
+      const res = await fetch('/api/news', { cache: 'no-cache' });
+      if (!res.ok) return;
+      const md = await res.text();
+      const digest = computeNewsDigest(md);
+      if (!digest) return;
+      _latestNewsDigest = digest;
+      let seen = '';
+      try { seen = localStorage.getItem(NEWS_SEEN_KEY) || ''; } catch {}
+      setNewsUnreadDot(seen !== digest);
+    } catch {}
+  }
+
   window.addEventListener('storage', (e) => {
     if (!e || !e.key) return;
     if (e.key === 'go_theme' || e.key === 'go_custom_theme') applyTheme();
     if (e.key === 'sitename' || e.key === 'faviconurl' || e.key === 'favicon_preset' || e.key === 'site-settings') applyCloak();
+    if (e.key === NEWS_SEEN_KEY && _latestNewsDigest) {
+      setNewsUnreadDot((e.newValue || '') !== _latestNewsDigest);
+    }
   });
 
-  // 起動時に即適用（FOUC防止）
   applyTheme();
   applyCloak();
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
       applyCloak();
       maybeAutoAboutBlank();
+      syncNewsUnreadBadge();
     });
   } else {
     maybeAutoAboutBlank();
+    syncNewsUnreadBadge();
   }
 
   window.TC_PREFS = {
@@ -379,5 +472,7 @@
     isCloaked,
     openAboutBlank,
     getCloakState,
+    markNewsSeen,
+    syncNewsUnreadBadge,
   };
 })();

@@ -1,7 +1,3 @@
-/* Libreda V1: YouTube 再生診断（Service Worker 側）
-   YouTube の動画データ(SABR)は、止まるときも通信は全部 200 のままで、コンソールにも何も出ない。
-   原因は要求・応答の中身（再生トークンの有無、サーバーの配信可否の通知、届いた動画の範囲）にしか現れないので、
-   それを 1 行に要約してアプリ内ログへ出す。動画データ本体は読み飛ばし、トークン等は長さだけを出す。 */
 (function () {
   'use strict';
 
@@ -10,20 +6,19 @@
   var PLAYER_RE = /^https:\/\/[^/]*\.youtube(-nocookie)?\.com\/youtubei\/v1\/player(\?|$)/i;
   var fileCount = 0;
   var MWEB_RE = /[?&]c=MWEB(&|$)/;
-  var MAX_PART = 8192; // これより大きいパートは中身を読まない
+  var MAX_PART = 8192;
 
   function post(text) {
     var proxyBase = self.location.origin + __uv$config.prefix;
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (clients) {
       clients.forEach(function (c) {
-        // プロキシ先のページには送らない（アプリ本体の画面だけがログを持つ）
+
         if (c.url.indexOf(proxyBase) === 0) return;
         try { c.postMessage({ msg: 'tcYtDiag', build: String(self.__tcSwBuild || '').slice(0, 6), text: text }); } catch (e) {}
       });
     }).catch(function () {});
   }
 
-  // protobuf を [フィールド番号, 値] の配列にする（値は数値か Uint8Array）
   function pb(buf) {
     var out = [], p = 0;
     function varint() {
@@ -53,7 +48,6 @@
   }
   function sec(ms) { return typeof ms === 'number' ? (ms / 1000).toFixed(1) : '-'; }
 
-  // 要求: 再生トークン(PO token)の長さ、プレーヤーの再生位置、読み込み済みの終端
   function summarizeRequest(buf) {
     var f = pb(buf);
     var po = first(sub(f, 19), 2);
@@ -64,13 +58,12 @@
       var end = (first(r, 2) || 0) + (first(r, 3) || 0);
       if (bufEnd === null || end > bufEnd) bufEnd = end;
     });
-    // トークンの種類は先頭バイトで分かる: 0x22=仮トークン(cold start) / 0x32=BotGuard で発行した正規トークン
+
     var kind = !(po instanceof Uint8Array) || !po.length ? '' : po[0] === 0x22 ? ':cold' : po[0] === 0x32 ? ':mint' : ':x' + po[0].toString(16);
     return 'req ' + buf.length + 'B po=' + (po instanceof Uint8Array ? po.length : 'none') + kind +
       ' t=' + sec(first(sub(f, 1), 28)) + ' buf=' + sec(bufEnd);
   }
 
-  // 応答(UMP): パートの種類、配信可否(STREAM_PROTECTION_STATUS)、待ち時間、エラー、届いた動画の終端
   function createUmpSummary() {
     var pending = new Uint8Array(0), skip = 0, total = 0, media = 0, mediaEnd = null;
     var types = {}, notes = [], sps = 0;
@@ -132,7 +125,7 @@
         }
         pending = pending.slice(p);
       },
-      // 配信可否の通知(STREAM_PROTECTION_STATUS)の最大値: 1=可 / 2=証明待ち / 3=証明が必要(配信停止)
+
       sps: function () { return sps; },
       text: function () {
         return 'res ' + total + 'B media=' + media + 'B' + (mediaEnd !== null ? '(→' + sec(mediaEnd) + 's)' : '') +
@@ -141,8 +134,6 @@
     };
   }
 
-  // 応答本体を複製(clone)せず、プレーヤーが読む流れをそのまま通しながら観察する。
-  // 複製すると、プレーヤーが読み込みを中止(シーク等)しても裏で最後まで受信し続けてしまう。
   function watchVideoplayback(reqClone, res, remote, note) {
     var rn = (/[?&]rn=(\d+)/.exec(remote) || [])[1] || '?';
     var head = reqClone.arrayBuffer().then(function (b) {
@@ -154,9 +145,9 @@
       reported = true;
       head.then(function (h) {
         post('videoplayback #' + rn + ' ' + res.status + ' ' + h + ' | ' + ump.text() + (note ? ' ' + note : ''));
-        // 正規トークンを送っても「証明待ち」のまま、または配信停止になったら、再生方式を切り替える
+
         var st = ump.sps();
-        // （モバイル版のプレーヤーのみ。PC 版は通常ファイルを持たない動画があり、切り替えると再生できなくなる）
+
         if (MWEB_RE.test(remote) && (st >= 3 || (st === 2 && /po=\d+:mint/.test(h)))) self.TCYtFallback.trip();
       });
     }
@@ -183,13 +174,11 @@
 
   self.TCYtDiag = {
     log: post,
-    // 診断対象のリクエストなら、応答を渡すための関数を返す（対象外は null）。
-    // その関数が Response を返したら、元の応答の代わりにそれをページへ返すこと。
-    // リクエスト本体は送信時に消費されるので、送信前に呼ぶこと。note は要求の要約に添える文字列（任意）。
+
     begin: function (request, remote, note) {
       try {
         if (request.method === 'GET' && VP_RE.test(remote)) {
-          // MSE を使わない再生（通常ファイル）。要求が多いので、成功は最初の数件だけ出す
+
           var range = request.headers.get('range') || '-';
           var itag = (/[?&]itag=(\d+)/.exec(remote) || [])[1] || '?';
           return function (res) {

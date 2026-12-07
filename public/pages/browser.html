@@ -13,8 +13,9 @@
 <link rel="modulepreload" href="/baremux/index.mjs">
 <script src="/js/prefs.js"></script>
 <script src="/js/account.js" defer></script>
-<!-- テーマ初期化（FOUC防止のためdeferなし） -->
+
 <script>
+
 (function(){
   document.documentElement.setAttribute('data-ui', 'beta');
   var isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
@@ -29,29 +30,28 @@
 </head>
 <body>
 
-<!-- ローディングオーバーレイ（落ち着いた宇宙・天体モチーフ） -->
 <div id="tc-loading-overlay">
   <div class="lb-space-stars lb-space-stars-a" aria-hidden="true"></div>
   <div class="lb-space-stars lb-space-stars-b" aria-hidden="true"></div>
   <div class="lb-space-stage">
     <div class="lb-orbit-wrap" aria-hidden="true">
       <svg class="lb-orbit-svg" viewBox="0 0 132 132" width="132" height="132" fill="none">
-        <!-- 外周の静かな軌道 -->
+
         <g class="lb-orbit-outer">
           <circle cx="66" cy="66" r="56" stroke="currentColor" stroke-opacity="0.14" stroke-width="0.85" stroke-dasharray="2 5"/>
           <circle cx="66" cy="10" r="2.1" fill="currentColor" fill-opacity="0.65"/>
         </g>
-        <!-- 内側の斜め惑星リング -->
+
         <g transform="rotate(-22 66 66)">
           <ellipse cx="66" cy="66" rx="46" ry="15" stroke="currentColor" stroke-opacity="0.22" stroke-width="0.9"/>
         </g>
-        <!-- ゆっくり周回する衛星軌道 -->
+
         <g class="lb-orbit-inner">
           <circle cx="66" cy="66" r="34" stroke="currentColor" stroke-opacity="0.18" stroke-width="0.85"/>
           <circle cx="100" cy="66" r="2.6" fill="var(--lb-load-accent, #9cb8e8)"/>
           <circle cx="36" cy="49" r="1.3" fill="currentColor" fill-opacity="0.45"/>
         </g>
-        <!-- 中心の天体シルエット -->
+
         <circle cx="66" cy="66" r="22" class="lb-planet-core"/>
         <circle cx="66" cy="66" r="22" stroke="currentColor" stroke-opacity="0.24" stroke-width="0.9"/>
       </svg>
@@ -255,10 +255,8 @@ html[data-theme="custom"] #tc-loading-overlay {
 }
 </style>
 
-<!-- コンテンツエリア -->
 <div id="content-area"></div>
 
-<!-- ======= タブストリップ（上部）======= -->
 <div id="tab-strip">
   <button id="tab-group-btn" type="button" onclick="toggleTabGroupPanel(event)" title="ワークスペース切替" aria-label="ワークスペース">
     <span class="tg-dot" id="tab-group-btn-dot"></span>
@@ -276,29 +274,24 @@ html[data-theme="custom"] #tc-loading-overlay {
 </div>
 <div id="tc-progress-bar" aria-hidden="true"></div>
 
-<!-- ======= ナビゲーションバー（Safari 風・1列）======= -->
 <div id="bottom-nav">
-  <!-- 戻るボタン -->
+
   <button class="bottom-nav-btn" id="back-btn" onclick="goBack()" title="戻る" disabled>
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
   </button>
 
-  <!-- 進むボタン -->
   <button class="bottom-nav-btn" id="forward-btn" onclick="goForward()" title="進む" disabled>
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
   </button>
 
-  <!-- 再読み込みボタン -->
   <button class="bottom-nav-btn" id="reload-btn" onclick="reloadTab()" title="再読み込み">
     <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
   </button>
 
-  <!-- ホームボタン -->
   <button class="bottom-nav-btn" id="home-btn" onclick="goHome()" title="ホーム">
     <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
   </button>
 
-  <!-- アドレスバー（中央・ピル型） -->
   <div id="address-bar-center" onclick="focusAddressInput()">
     <button type="button" id="site-info-btn" data-panel-toggle="site" onclick="event.stopPropagation();toggleSitePanel()" title="サイト設定" aria-label="サイト設定">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
@@ -306,48 +299,39 @@ html[data-theme="custom"] #tc-loading-overlay {
     <input type="text" id="address-input" placeholder="検索またはURLを入力" onkeydown="onAddressKey(event)" onfocus="this.select()" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
   </div>
 
-  <!-- ページ翻訳ボタン -->
   <button class="bottom-nav-btn" id="translate-btn" data-panel-toggle="translate" onclick="toggleTranslatePanel()" title="ページを翻訳" aria-label="ページを翻訳">
     <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8l6 6"/><path d="M4 14l6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="M22 22l-5-10-5 10"/><path d="M14 18h6"/></svg>
   </button>
 
-  <!-- 拡張機能ボタン（押すと拡張機能一覧パネルを開く） -->
   <div id="ext-btn-area">
     <button class="bottom-nav-btn" id="ext-btn" data-panel-toggle="ext" onclick="toggleExtPanel()" title="拡張機能">
       <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/></svg>
     </button>
   </div>
 
-  <!-- ブックマーク追加ボタン -->
   <button class="bottom-nav-btn" id="add-bookmark-btn" data-panel-toggle="bookmark" onclick="addBookmark()" title="このページをブックマークに追加">
     <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
   </button>
 
-  <!-- ブックマーク一覧ボタン -->
   <button class="bottom-nav-btn" id="bookmark-list-btn" data-panel-toggle="bookmark" onclick="toggleBookmarkPanel()" title="ブックマークを表示">
     <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
   </button>
 
-  <!-- 履歴ボタン -->
   <button class="bottom-nav-btn" id="history-btn" data-panel-toggle="history" onclick="toggleHistoryPanel()" title="履歴">
     <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
   </button>
 
-  <!-- その他メニュー -->
   <button class="bottom-nav-btn" id="more-options-btn" data-panel-toggle="more" onclick="toggleMoreOptions()" title="その他の項目">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
   </button>
 </div>
 
-<!-- UI表示ボタン（非表示時） -->
 <button id="show-ui-btn" onclick="showUI()" title="UIを表示">
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
 </button>
 
-<!-- モバイル用パネル背面スクリム -->
 <div id="mobile-panel-scrim" onclick="closeAllPanels()"></div>
 
-<!-- ブックマークパネル -->
 <div id="bookmark-panel">
   <div class="bm-header">
     <div class="bm-title">
@@ -359,7 +343,6 @@ html[data-theme="custom"] #tc-loading-overlay {
   <div id="bookmark-list"></div>
 </div>
 
-<!-- 履歴パネル -->
 <div id="history-panel">
   <div class="hist-header">
     <div class="hist-title">
@@ -385,7 +368,6 @@ html[data-theme="custom"] #tc-loading-overlay {
   <div id="history-list"></div>
 </div>
 
-<!-- 拡張機能一覧パネル（拡張機能ボタンから開く） -->
 <div id="ext-panel">
   <div class="ext-panel-header" style="justify-content:space-between;">
     <span style="display:flex;align-items:center;gap:8px;">
@@ -423,7 +405,6 @@ html[data-theme="custom"] #tc-loading-overlay {
   </button>
 </div>
 
-<!-- 多言語ページ翻訳パネル -->
 <div id="translate-panel">
   <div class="ext-panel-header" style="justify-content:space-between;">
     <span style="display:flex;align-items:center;gap:8px;">
@@ -461,7 +442,6 @@ html[data-theme="custom"] #tc-loading-overlay {
   </div>
 </div>
 
-<!-- サイト別カスタム CSS / JS（ミニ・ユーザースクリプト）パネル -->
 <div id="userscript-panel">
   <div class="ext-panel-header" style="justify-content:space-between;">
     <span style="display:flex;align-items:center;gap:8px;">
@@ -498,7 +478,6 @@ html[data-theme="custom"] #tc-loading-overlay {
   </div>
 </div>
 
-<!-- ページ内検索バー（Chrome風） -->
 <div id="find-bar" role="search" aria-label="ページ内を検索">
   <input type="text" id="find-input" placeholder="ページ内を検索..." autocomplete="off" spellcheck="false"
          oninput="tcFindRun(this.value)" onkeydown="tcFindKey(event)">
@@ -514,7 +493,6 @@ html[data-theme="custom"] #tc-loading-overlay {
   </button>
 </div>
 
-<!-- サイト別設定パネル（アドレスバー横から開く） -->
 <div id="site-panel">
   <div class="ext-panel-header" style="justify-content:space-between;">
     <span style="display:flex;align-items:center;gap:8px;min-width:0;">
@@ -548,7 +526,6 @@ html[data-theme="custom"] #tc-loading-overlay {
   </button>
 </div>
 
-<!-- Cookieパネル（サイト別に保存する/しないを選ぶ） -->
 <div id="cookie-panel">
   <div class="ext-panel-header" style="justify-content:space-between;">
     <span style="display:flex;align-items:center;gap:8px;">
@@ -573,7 +550,6 @@ html[data-theme="custom"] #tc-loading-overlay {
   <div class="ext-panel-note">「保存しない」はブラウザを閉じると削除されます。既定の動作は設定ページで変更できます。</div>
 </div>
 
-<!-- その他メニュー -->
 <div id="more-options-panel">
   <div class="mo-quick-row">
     <button type="button" class="mo-quick" onclick="reloadTab();closeAllPanels()" title="ページを更新">
@@ -659,7 +635,6 @@ html[data-theme="custom"] #tc-loading-overlay {
   </button>
 </div>
 
-<!-- アカウントドロップダウン（go.html用） -->
 <div id="go-account-menu">
   <div style="padding:14px 16px 10px;border-bottom:1px solid var(--border);">
     <div style="font-size:14px;font-weight:600;color:var(--text)" id="go-dd-name">ゲスト</div>
@@ -683,7 +658,6 @@ html[data-theme="custom"] #tc-loading-overlay {
   </div>
 </div>
 
-<!-- ======= ワークスペース（プロファイル）パネル ======= -->
 <div id="tab-group-panel" role="dialog" aria-label="ワークスペース">
   <div class="tg-panel-head">
     <span class="tg-panel-title">ワークスペース</span>
@@ -718,7 +692,6 @@ html[data-theme="custom"] #tc-loading-overlay {
   </div>
 </div>
 
-<!-- ======= Chrome 風インラインタブグループ編集ポップオーバー ======= -->
 <div id="cg-editor-popover" role="dialog" aria-label="タブグループ編集">
   <input type="text" id="cg-editor-title" class="cg-ed-input" placeholder="このグループに名前を付ける" maxlength="24">
   <div id="cg-editor-colors" class="cg-ed-colors"></div>
@@ -737,16 +710,12 @@ html[data-theme="custom"] #tc-loading-overlay {
   </button>
 </div>
 
-<!-- ======= Chrome 風タブ右クリックメニュー ======= -->
 <div id="tab-ctx-menu" role="menu" aria-label="タブメニュー"></div>
 
-<!-- DevTools（Console + Elements 統合パネル。DOM は devtools.js が構築する） -->
 <div id="dt-panel"></div>
 
-<!-- ズームポップアップ -->
 <div id="zoom-popup"></div>
 
-<!-- ショートカット編集モーダル（新規タブ用） -->
 <div id="nt-shortcut-modal" onclick="closeNtShortcutModal(event)">
   <div class="nt-sc-box">
     <div class="nt-sc-head">

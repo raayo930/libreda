@@ -1,11 +1,9 @@
-// ======= 状態 =======
-let tabs = [];       // { id, title, url, favicon, isNew, loading, groupId, muted, audible }
+let tabs = [];
 let activeTabId = null;
 let tabCounter = 0;
-let closedTabs = []; // 閉じたタブ履歴（最大20件）
+let closedTabs = [];
 let _dragTabId = null;
 
-// ======= ワークスペース & Chrome 風インラインタブグループ状態 =======
 const TG_STORAGE_KEY = 'libreda_tab_groups';
 const TG_ACTIVE_KEY = 'libreda_active_group';
 const CG_STORAGE_KEY = 'libreda_chrome_groups';
@@ -14,7 +12,7 @@ const CG_COLORS = ['#8ab4f8', '#81c995', '#fdd663', '#f28b82', '#c58af9', '#78d9
 let tabGroups = [{ id: 'default', name: 'メイン', color: '#8ab4f8', theme: '' }];
 let activeGroupId = 'default';
 let _tgSelectedColor = TG_COLORS[0];
-let chromeGroups = []; // { id, title, color, collapsed }
+let chromeGroups = [];
 let _cgEditingId = null;
 
 function loadChromeGroups() {
@@ -216,7 +214,6 @@ function createTabGroupFromInput() {
   switchTabGroup(id);
 }
 
-// ── Chrome 風インラインタブグループ操作 ──
 function createChromeGroupForTab(tabId, anchorEl) {
   const tab = tabs.find(t => t.id === tabId);
   if (!tab) return null;
@@ -244,7 +241,7 @@ function assignTabToChromeGroup(tabId, cgId) {
   if (cgId) {
     const cg = getChromeGroup(cgId);
     if (cg) cg.collapsed = false;
-    // 同じグループの末尾隣へ並べて Chrome らしくまとめる
+
     const fromIdx = tabs.indexOf(tab);
     let lastSame = -1;
     tabs.forEach((t, i) => { if (i !== fromIdx && t.chromeGroupId === cgId && (t.groupId || 'default') === (tab.groupId || 'default')) lastSame = i; });
@@ -493,14 +490,13 @@ function moveActiveTabToGroup(targetGid) {
   switchTabGroup(targetGid);
 }
 
-// ======= タブ単位ミュート & 音声検知 =======
 const AUDIO_SVG_ON = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
 const AUDIO_SVG_MUTE = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
 
 function _collectMediaElements(doc, out) {
   if (!doc) return;
   try {
-    // getElementsByTagName はライブコレクションで querySelectorAll より軽い（800ms毎に呼ぶため）
+
     const a = doc.getElementsByTagName('audio');
     for (let i = 0; i < a.length; i++) out.push(a[i]);
     const v = doc.getElementsByTagName('video');
@@ -568,7 +564,6 @@ function syncAllTabsAudio() {
 }
 setInterval(syncAllTabsAudio, 1200);
 
-// ======= リンクホバー先読み（Instant Click）=======
 const _prefetchedUrls = new Set();
 function sendSwPrefetch(proxyHref) {
   if (!proxyHref || _prefetchedUrls.has(proxyHref)) return;
@@ -618,7 +613,6 @@ function attachLinkPrefetcher(iframe) {
   } catch {}
 }
 
-// サーバー側DNSキャッシュを事前ウォームアップ（ショートカットホバー時など）
 const _preconnectedHosts = new Set();
 function preconnectUrl(url) {
   try {
@@ -646,7 +640,6 @@ const ENGINE_ICONS = {
 };
 let currentEngine = localStorage.getItem('searchengine') || 'duckduckgo';
 
-// ======= ローディングオーバーレイ =======
 function _showLoading(label) {
   const overlay = document.getElementById('tc-loading-overlay');
   const lbl = document.getElementById('tc-loading-label');
@@ -673,21 +666,18 @@ function _withTimeout(promise, ms = 8000, label = 'operation') {
   });
 }
 
-// ======= 初期化 =======
 window.addEventListener('DOMContentLoaded', async () => {
-  // テーマ適用（HTMLの inline scriptでも行うが、DOMContentLoaded後も再適用）
+
   _applyTheme(getGoTheme());
   loadTabGroups();
   updateTabGroupButton();
-  // タブ偽装を最初に適用
+
   applyGoCloak();
 
   _showLoading('読み込み中...');
 
-  // ブラウザにストレージの永続化を依頼（Cookie/IndexedDBが自動削除されにくくなる）
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch {}
 
-  // 起動を高速化するため、プロキシSW準備・XR1コーデック読込・セッションCookie掃除・アカウント復元を並列実行する
   const purgePromise = (async () => {
     try { if (typeof TC_COOKIES !== 'undefined') await TC_COOKIES.purgeSessionCookiesOnce(); } catch {}
   })();
@@ -697,7 +687,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   const xr1Promise = (async () => { try { await _xr1(); } catch {} })();
 
   try {
-    // アカウント復元
+
     if (typeof TC_ACCOUNT !== 'undefined') {
       _showLoading('アカウントを復元しています...');
       try {
@@ -707,7 +697,7 @@ window.addEventListener('DOMContentLoaded', async () => {
       }
       currentEngine = TC_ACCOUNT.getEngine();
       renderGoAccountUI();
-      // ログイン中ならUV cookieをサーバーから復元
+
       if (TC_ACCOUNT.currentUser()) {
         _showLoading('セッションを復元しています...');
         try {
@@ -718,19 +708,16 @@ window.addEventListener('DOMContentLoaded', async () => {
       }
     }
 
-    // セッションから最初のURL取得（index.html からの plain URL または XR V1 符号）
     const plainInitial = sessionStorage.getItem('xrInitialUrl');
     sessionStorage.removeItem('xrInitialUrl');
     const initialURL = sessionStorage.getItem('uvURL');
     sessionStorage.removeItem('uvURL');
 
-    // 並列実行していた初期化の完了を待つ
     _showLoading('プロキシを準備しています...');
     await Promise.all([purgePromise, proxyPromise, xr1Promise]);
 
     try { localStorage.removeItem('tc_yt_edu_keys_v1'); } catch {}
 
-    // 保存されたタブを復元、なければ新規
     _showLoading('タブを復元しています...');
     try {
       await _withTimeout(loadTabsFromStorage(), 8000, 'loadTabsFromStorage');
@@ -759,26 +746,22 @@ window.addEventListener('DOMContentLoaded', async () => {
         try { console.warn('[go] 復元用URLの符号を判定できなかったため復元をスキップ:', String(initialURL).slice(0, 60)); } catch (e) {}
       }
 
-      // どのサイトもアプリ内（ブラウザモード）のタブでプロキシ経由で開く。
-      // 新しいブラウザタブや about:blank のウィンドウは開かない。
       createTab(fullURL, true);
     } else if (tabs.length === 0) {
-      createTab(null, false); // ニュータブ
+      createTab(null, false);
     } else {
-      // 前回アクティブだったタブを表示（無ければ最後のタブ）
+
       const lastActive = tabs.find(t => t.id === _restoredActiveId) || tabs[tabs.length - 1];
       setActiveTab(lastActive.id);
     }
 
-    // どのタブも選ばれていない状態（保存タブの復元直後など）だと
-    // コンテンツが空のままになるため、必ずどれかのタブを表示する
     if (activeTabId === null && tabs.length > 0) {
       setActiveTab(tabs[tabs.length - 1].id);
     }
 
     renderBookmarkBtn();
     document.addEventListener('click', e => {
-      // 「外側をクリックしたら閉じる」処理。
+
       let changed = false;
       [
         ['#bookmark-panel', 'bookmark'],
@@ -816,17 +799,12 @@ window.addEventListener('DOMContentLoaded', async () => {
     _hideLoading();
   }
 
-
-  // ページを離れる前にUV cookieをサーバーへ保存
   window.addEventListener('beforeunload', () => {
     if (typeof TC_ACCOUNT !== 'undefined' && TC_ACCOUNT.currentUser()) {
       TC_ACCOUNT.saveCookies();
     }
   });
 
-  // 他タブ/他端末でデータが変わったら（account.js が tc:datasync を発火）
-  // 履歴・ブックマークのキャッシュを取り直し、開いているパネルを再描画する。
-  // これにより複数端末・複数タブ間で履歴とブックマークが同期表示される。
   window.addEventListener('tc:datasync', async () => {
     if (typeof TC_ACCOUNT === 'undefined' || !TC_ACCOUNT.currentUser()) return;
     try {
@@ -845,7 +823,6 @@ window.addEventListener('DOMContentLoaded', async () => {
   });
 });
 
-// ======= タブ管理 =======
 function createTab(url, switchTo = true) {
   const id = ++tabCounter;
   const tab = { id, title: url ? 'Loading...' : 'New Tab', url: url || null, favicon: null, isNew: !url, groupId: activeGroupId, muted: false, audible: false, lastActiveAt: Date.now(), sleeping: false };
@@ -857,7 +834,6 @@ function createTab(url, switchTo = true) {
   return id;
 }
 
-// 復元タブやスリープ中タブは表示するまでiframeを作らない（メモリ消費を抑える）
 function ensureTabLoaded(tab) {
   if (!tab || (!tab.lazy && !tab.sleeping)) return;
   const wasSleeping = !!tab.sleeping;
@@ -879,14 +855,13 @@ function setActiveTab(id) {
   const nextTab = tabs.find(t => t.id === id);
   if (nextTab) nextTab.lastActiveAt = Date.now();
   ensureTabLoaded(nextTab);
-  // タブUI更新（旧タブ一覧の .tab）
+
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', parseInt(t.dataset.id) === id);
   });
-  // 上部タブストリップの見た目を同期（これがないと、ストリップから
-  // タブを押して移動してもアクティブ表示が前のタブのまま残る）
+
   syncTabStripActive(id);
-  // コンテンツ切替
+
   document.querySelectorAll('.tab-content').forEach(c => {
     c.classList.toggle('active', parseInt(c.dataset.id) === id);
   });
@@ -895,10 +870,10 @@ function setActiveTab(id) {
     document.getElementById('address-input').value = tab.isNew ? '' : (tab.displayUrl || tab.url || '');
     updateNavButtons();
     renderBookmarkBtn();
-    // 開発者ツールが開いていたら表示中タブの内容に切り替える
+
     if (window.DevTools) setTimeout(() => DevTools.onTabChange(), 100);
     if (typeof updateTranslateButtonState === 'function') updateTranslateButtonState();
-    saveTabsToStorage(); // 「今見ているタブ」も保存する
+    saveTabsToStorage();
   }
 }
 
@@ -934,12 +909,11 @@ function closeTab(id, e) {
   const wasActive = activeTabId === id;
   tabs.splice(idx, 1);
 
-  // DOM削除（タブストリップ・コンテンツ・旧タブ一覧のすべて）
   document.querySelector(`.strip-tab[data-id="${id}"]`)?.remove();
   document.querySelector(`.tab[data-id="${id}"]`)?.remove();
   const contentEl = document.querySelector(`.tab-content[data-id="${id}"]`);
   if (contentEl) {
-    // iframe を先に空にしてから外す（動画や音声が鳴り続けるのを防ぐ）
+
     const frame = contentEl.querySelector('iframe');
     if (frame) { try { frame.src = 'about:blank'; } catch {} }
     contentEl.remove();
@@ -952,7 +926,7 @@ function closeTab(id, e) {
     createTab(null, true);
     return;
   }
-  // ストリップを再描画しないと、閉じたタブが画面上に残ってしまう
+
   renderTabs();
   if (wasActive) {
     const next = groupTabs[Math.min(idx, groupTabs.length - 1)] || groupTabs[groupTabs.length - 1];
@@ -966,7 +940,6 @@ function newTab() {
   createTab(null, true);
 }
 
-// 上部タブストリップのアクティブ表示だけを（再生成せずに）更新する
 function syncTabStripActive(id) {
   const list = document.getElementById('tab-strip-list');
   if (!list) return;
@@ -975,7 +948,7 @@ function syncTabStripActive(id) {
     el.classList.toggle('active', on);
     el.setAttribute('aria-selected', on ? 'true' : 'false');
   });
-  // アクティブタブが隠れているときだけスクロールする（毎回スクロールすると操作が落ち着かない）
+
   const el = list.querySelector('.strip-tab.active');
   if (!el) return;
   const lr = list.getBoundingClientRect();
@@ -989,11 +962,10 @@ function renderTabs() {
   pruneEmptyChromeGroups();
   const visibleTabs = getGroupTabs(activeGroupId);
   updateTabGroupButton();
-  // タブカウントバッジ（互換用）
+
   const badge = document.getElementById('tab-count-badge');
   if (badge) badge.textContent = visibleTabs.length;
 
-  // タブストリップ（上部タブバー）を更新：Chrome 仕様のインライングループチップ＋折りたたみ対応
   const stripList = document.getElementById('tab-strip-list');
   if (!stripList) return;
   stripList.innerHTML = '';
@@ -1030,7 +1002,7 @@ function renderTabs() {
         ev.stopPropagation();
         openChromeGroupEditor(cg.id, chip);
       });
-      // タブをチップへドロップするとそのグループへ追加
+
       chip.addEventListener('dragover', (ev) => {
         if (_dragTabId == null) return;
         ev.preventDefault();
@@ -1049,7 +1021,6 @@ function renderTabs() {
       stripList.appendChild(chip);
     }
 
-    // 折りたたみ中のグループに属するタブはタブバー上で非表示（Chrome と同じ仕様）
     if (cg && cg.collapsed) return;
 
     const el = document.createElement('div');
@@ -1093,7 +1064,7 @@ function renderTabs() {
       setActiveTab(tab.id);
     });
     el.addEventListener('contextmenu', ev => openTabContextMenu(tab, ev));
-    // ドラッグ並び替え（グループ所属タブへドロップするとそのグループに自動参加）
+
     el.addEventListener('dragstart', ev => {
       _dragTabId = tab.id;
       el.classList.add('dragging');
@@ -1125,25 +1096,22 @@ function renderTabs() {
       _dragTabId = null;
       stripList.querySelectorAll('.strip-tab,.cg-chip').forEach(n => n.classList.remove('dragging', 'drag-over'));
     });
-    // 中クリック（ホイール押し込み）でも閉じられるように
+
     el.addEventListener('auxclick', ev => {
       if (ev.button === 1) { ev.preventDefault(); closeTab(tab.id, ev); }
     });
     stripList.appendChild(el);
   });
 
-  // アクティブタブが見えるようにスクロール
   syncTabStripActive(activeTabId);
 }
 
-// ======= タブ一覧機能は削除済み（互換用の空スタブ）=======
 function renderTabsModal() {}
 function selectTabFromModal(id) { setActiveTab(id); }
 function openTabsModal() {}
 function closeTabsModal() {}
 function closeTabsModalOutside(e) {}
 
-// ======= 共有（Safari 風の共有ボタン）=======
 async function shareCurrentPage() {
   const tab = tabs.find(t => t.id === activeTabId);
   const url = (tab && tab.url) ? tab.url : '';
@@ -1152,17 +1120,17 @@ async function shareCurrentPage() {
     if (typeof log === 'function') log('共有できるURLがありません', 'warn');
     return;
   }
-  // Web Share API が使えれば OS のシェアシートを開く
+
   if (navigator.share) {
     try {
       await navigator.share({ title, url });
       return;
     } catch (e) {
-      // ユーザーがキャンセルした場合などはフォールバックしない
+
       if (e && e.name === 'AbortError') return;
     }
   }
-  // フォールバック：クリップボードへコピー
+
   try {
     await navigator.clipboard.writeText(url);
     if (typeof log === 'function') log('URLをコピーしました: ' + url, 'ok');
@@ -1188,7 +1156,7 @@ function renderTabContent(tab) {
   if (tab.isNew || !tab.url) {
     div.innerHTML = buildNewTabHTML(tab.id);
     area.appendChild(div);
-    // エンジン初期化
+
     setTimeout(() => initNewTabEngine(tab.id), 0);
   } else {
     const wrapper = document.createElement('div');
@@ -1197,9 +1165,7 @@ function renderTabContent(tab) {
     iframe.className = 'browser-frame';
     iframe.src = tab.url;
     iframe.id = 'frame-' + tab.id;
-    // window.open によるポップアップ(X の OAuth ログイン等)を許可するための権限。
-    // これがないとプロキシ内のページから window.open が呼べず、Apple / Google /
-    // 電話番号ログインのポップアップがブロックされる。
+
     iframe.setAttribute('allow',
       'accelerometer; autoplay; camera; clipboard-read; clipboard-write; encrypted-media; ' +
       'fullscreen; gamepad; gyroscope; microphone; midi; picture-in-picture; ' +
@@ -1213,21 +1179,20 @@ function renderTabContent(tab) {
       attachLinkPrefetcher(iframe);
       if (typeof applyUserscriptsToFrame === 'function') applyUserscriptsToFrame(iframe, tab);
       if (tab.id === activeTabId && typeof updateTranslateButtonState === 'function') updateTranslateButtonState();
-      // 開発者ツール: ページ読み込み完了で console / エラー / 通信フックを確実に張り直し、Elements を更新
+
       if (window.DevTools) {
         DevTools.watchFrame(tab.id, iframe);
         if (tab.id === activeTabId) setTimeout(() => DevTools.refresh(), 100);
       }
     };
     wrapper.appendChild(iframe);
-    // 読み込み開始直後から console / エラー / 通信を収集する
+
     if (window.DevTools) DevTools.watchFrame(tab.id, iframe);
     div.appendChild(wrapper);
     area.appendChild(div);
   }
 }
 
-// ======= Chrome風 ページ読み込みプログレスバー =======
 let _tcProgTimer = null;
 let _tcProgSafety = null;
 let _tcProgFade = null;
@@ -1269,7 +1234,7 @@ function tcProgressDone() {
 
 function onFrameLoad(tabId, iframe) {
   if (tabId === activeTabId) tcProgressDone();
-  // iframe内フォーカス中でも Ctrl+F / Ctrl+Shift+T が効くようにキーを橋渡しする
+
   try {
     const win = iframe.contentWindow;
     if (win && !win.__tcKeyBridge) {
@@ -1290,9 +1255,7 @@ function onFrameLoad(tabId, iframe) {
     }
   } catch {}
   try {
-    // iframeの「現在の」URLを取得して表示URL更新。
-    // iframe.src は最初に指定したURLのままで、リンク遷移後は古いページを指してしまう
-    // （履歴に同じページが二重に記録され、タブ復元も前のページに戻っていた）。
+
     let src = iframe.src;
     try {
       const cur = iframe.contentWindow.location.href;
@@ -1305,13 +1268,13 @@ function onFrameLoad(tabId, iframe) {
       tab.displayUrl = decoded;
       tab.isNew = false;
       tab.loading = false;
-      // タイトル更新を試みる
+
       try {
         const title = iframe.contentDocument?.title;
         if (title) { tab.title = title; }
         else { tab.title = decoded || 'Page'; }
       } catch { tab.title = decoded || 'Page'; }
-      // ファビコン
+
       try {
         const u = new URL(decoded);
         tab.favicon = 'https://www.google.com/s2/favicons?domain=' + u.hostname + '&sz=32';
@@ -1323,10 +1286,10 @@ function onFrameLoad(tabId, iframe) {
         updateNavButtons();
         renderBookmarkBtn();
       }
-      // ログ
+
       addLog(`ページ読み込み完了: ${(decoded || src).slice(0, 60)}`, 'ok');
       setLogStatus('idle', 'Ready');
-      // 履歴に追記
+
       addHistoryEntry({ title: tab.title, url: decoded || src, favicon: tab.favicon || '' });
     }
   } catch(e) {}
@@ -1356,15 +1319,9 @@ function decodeProxyUrl(src) {
   return src;
 }
 
-// ======= iframe内部ナビゲーション追跡 (Task 3) =======
-// onFrameLoad は完全な onload 発火時しか呼ばれない。UVプロキシ内での
-// SPA式 pushState/replaceState ナビゲーションは onload を発火せず、
-// iframe.src も更新されないことがあるため、アドレスバーが古いままになる。
-// このトラッカーは contentWindow.location.href のポーリングと src 属性の
-// MutationObserver で内部ナビゲーションを検知し、アドレスバー・タブ・履歴を同期する。
 function attachFrameTracker(tabId, iframe) {
   if (!iframe) return;
-  // 既存のトラッカーがあればクリーンアップ
+
   if (iframe._tcTracker) {
     try { clearInterval(iframe._tcTracker.interval); } catch {}
     try { iframe._tcTracker.observer && iframe._tcTracker.observer.disconnect(); } catch {}
@@ -1381,7 +1338,6 @@ function attachFrameTracker(tabId, iframe) {
     syncFrameLocation(tabId, iframe, loc);
   }
 
-  // src 属性変化を監視（フルナビゲーションの補助）
   try {
     tracker.observer = new MutationObserver(() => {
       const s = iframe.src;
@@ -1390,8 +1346,6 @@ function attachFrameTracker(tabId, iframe) {
     tracker.observer.observe(iframe, { attributes: true, attributeFilter: ['src'] });
   } catch {}
 
-  // contentWindow.location.href をポーリング（SPA内部ナビゲーション検知）
-  // 非アクティブタブは3秒おきに間引いてCPU負荷を抑える
   let _pollTick = 0;
   tracker.interval = setInterval(() => {
     if (!document.body.contains(iframe)) {
@@ -1406,13 +1360,12 @@ function attachFrameTracker(tabId, iframe) {
   }, 1000);
 }
 
-// トラッカー検知時のアドレスバー・タブ・履歴同期
 function syncFrameLocation(tabId, iframe, loc) {
   try {
     const decoded = decodeProxyUrl(loc);
     const tab = tabs.find(t => t.id === tabId);
     if (!tab) return;
-    // 同一URLなら更新不要（onFrameLoad と重複しないようガード）
+
     if (tab.url === loc && tab.displayUrl === decoded) return;
     tab.url = loc;
     tab.displayUrl = decoded;
@@ -1438,7 +1391,6 @@ function syncFrameLocation(tabId, iframe, loc) {
   } catch(e) {}
 }
 
-// ======= ニュータブHTML (Libreda V1) =======
 function buildNewTabHTML(tabId) {
   const brandName = 'Libreda';
   const brandIcon = '<img src="/icons/icon.svg" alt="Libreda" width="54" height="54" style="display:block;width:100%;height:100%;">';
@@ -1639,7 +1591,6 @@ function ntGoTo(url, tabId, e) {
   navigateTab(tabId, url);
 }
 
-// ======= ナビゲーション =======
 function navigateTab(tabId, query) {
   let url = '';
   try {
@@ -1650,8 +1601,6 @@ function navigateTab(tabId, query) {
     url = /^[a-z]+\.[a-z]{2,}$/i.test(query) ? 'https://' + query : ENGINES[currentEngine](query);
   }
 
-  // どのサイトもアプリ内（ブラウザモード）のタブでプロキシ経由で開く。
-  // 新しいブラウザタブや about:blank のウィンドウは開かない。
   ensureProxyReady()
     .then(async () => {
       const proxyUrl = await buildProxyUrl(url);
@@ -1659,13 +1608,13 @@ function navigateTab(tabId, query) {
       if (!tab) return;
       const content = document.querySelector(`.tab-content[data-id="${tabId}"]`);
       if (!content) return;
-      // ニュータブページを置換してiframeに
+
       content.innerHTML = '';
       const iframe = document.createElement('iframe');
       iframe.className = 'browser-frame';
       iframe.src = proxyUrl;
       iframe.id = 'frame-' + tabId;
-      // window.open によるポップアップ(X の OAuth ログイン等)を許可するための権限。
+
       iframe.setAttribute('allow',
         'accelerometer; autoplay; clipboard-read; clipboard-write; encrypted-media; ' +
         'fullscreen; gyroscope; picture-in-picture; ' +
@@ -1700,9 +1649,6 @@ function navigateTab(tabId, query) {
     }).catch(err => console.error(err));
 }
 
-
-// プロキシ(Service Worker)を使える状態にする。エンジン別にSW登録→有効化まで待つ。
-// XR V1エンジンはbare-muxのトランスポートも設定する。広告ブロックのON/OFFもSWへ伝える。
 const _proxyReady = {};
 function ensureProxyReady() {
   const prefix = enginePrefix();
@@ -1731,9 +1677,6 @@ function ensureProxyReady() {
   return p;
 }
 
-// 登録済みの SW を最新にする。WebKit(iPad/iPhone)は register() の再呼び出しや
-// iframe 内のページ遷移では SW の更新を確認しないため、配信側で SW を直しても
-// 古い SW が動き続ける。明示的に更新を確認し、新しい SW が有効になるまで待つ。
 async function _updateSW(reg) {
   try {
     await Promise.race([reg.update(), new Promise(r => setTimeout(r, 4000))]);
@@ -1750,9 +1693,6 @@ async function _updateSW(reg) {
   } catch (e) {}
 }
 
-// サービスワーカーが「有効(activated)」になるまで待つ。
-// 有効になる前にプロキシ iframe を作ると、その読み込みが SW に横取りされず
-// サーバーに届いて 404 になる（Cannot GET /xr1-service/...）。
 function _waitForSWActive(reg) {
   return new Promise(resolve => {
     if (!reg) return resolve();
@@ -1763,7 +1703,7 @@ function _waitForSWActive(reg) {
     worker.addEventListener('statechange', () => {
       if (worker.state === 'activated') resolve();
     });
-    // 念のため（有効化に失敗しても操作を止めない）
+
     setTimeout(resolve, 3000);
   });
 }
@@ -1795,13 +1735,12 @@ function reloadTab() {
     try { iframe.contentWindow.location.reload(); } catch { iframe.src = iframe.src; }
   }
 }
-// 親ページ(index.html)に埋め込まれて表示されているか
+
 function isEmbedded() {
   try { return window.parent && window.parent !== window; } catch { return true; }
 }
 function requestCloseBrowser() {
-  // オーバーレイ埋め込み時はページ遷移せず、親へ閉じる要求を送る
-  // （アドレスバーを .com のまま保つ）。
+
   if (isEmbedded()) {
     try { window.parent.postMessage({ type: 'tc-browser-close' }, location.origin); return true; } catch {}
   }
@@ -1819,10 +1758,9 @@ function updateNavButtons() {
   if (forwardBtn) forwardBtn.disabled = !tab || tab.isNew;
 }
 
-// ======= ブックマーク =======
 function getBookmarks() {
   if (typeof TC_ACCOUNT !== 'undefined' && TC_ACCOUNT.currentUser()) {
-    // 同期的に返せないため、キャッシュを利用
+
     return window._bmCache || [];
   }
   try { return JSON.parse(localStorage.getItem('tc_bookmarks') || '[]'); } catch { return []; }
@@ -1833,9 +1771,7 @@ async function _syncBookmarks() {
     window._bmLoaded = true;
   }
 }
-// ログイン中はブックマークをアカウント側から読み込んでキャッシュする。
-// 読み込み前に保存すると、既存のブックマークを上書きして消してしまうため、
-// 書き込みの前に必ず一度読み込みを済ませる。
+
 async function _ensureBookmarksLoaded() {
   if (typeof TC_ACCOUNT === 'undefined') return;
   if (window._bmLoaded) return;
@@ -1867,7 +1803,7 @@ async function addBookmark() {
   bms.push({ title: tab.title || url, url, favicon: tab.favicon || '' });
   saveBookmarks(bms);
   renderBookmarkBtn();
-  // 一覧を開いたまま登録したときは、その場で反映されるようにする
+
   if (document.getElementById('bookmark-panel')?.classList.contains('open')) {
     renderBookmarkList();
   }
@@ -1901,7 +1837,7 @@ async function toggleBookmarkPanel() {
     panel.classList.add('open');
     _syncMobileScrim();
     renderBookmarkList();
-    // ログイン中で未読込のときだけ読み込み後に描き直す
+
     if (typeof TC_ACCOUNT !== 'undefined' && !window._bmLoaded && TC_ACCOUNT.currentUser()) {
       await _ensureBookmarksLoaded();
       renderBookmarkList();
@@ -1909,7 +1845,6 @@ async function toggleBookmarkPanel() {
   }
 }
 
-// 一覧は作り直すので、クリックは親要素でまとめて受ける（1回だけ登録）
 function _initBookmarkListEvents(list) {
   if (!list || list._tcDelegated) return;
   list._tcDelegated = true;
@@ -1964,7 +1899,6 @@ function openBookmark(url) {
   }
 }
 
-// ======= 履歴 =======
 const HISTORY_MAX = 500;
 
 function getHistory() {
@@ -1974,7 +1908,7 @@ function getHistory() {
 async function _syncHistory() {
   if (typeof TC_ACCOUNT !== 'undefined') {
     window._histCache = await TC_ACCOUNT.getHistory();
-    // ログイン中のみ、外部ページから localStorage に書かれた未同期エントリをマージ
+
     if (!TC_ACCOUNT.currentUser()) return;
     try {
       const local = JSON.parse(localStorage.getItem('tc_history') || '[]');
@@ -2003,11 +1937,10 @@ function saveHistory(hist) {
 function addHistoryEntry({ title, url, favicon }) {
   if (!url) return;
   let hist = getHistory();
-  // 同じURLでも毎回の訪問を記録（Chrome/Edgeと同じ挙動）
-  // ただし直前の項目と完全に同じURL・かつ5秒以内のリロード等は除外
+
   const last = hist[0];
   if (last && last.url === url && (Date.now() - last.time) < 5000) {
-    // 読み込み中はタイトルがURLのままのことがある。後からタイトルが取れたら更新する
+
     if (title && title !== url && last.title !== title) {
       last.title = title;
       if (favicon && !last.favicon) last.favicon = favicon;
@@ -2045,7 +1978,6 @@ function toggleHistoryPanel() {
   }
 }
 
-// 履歴が多いと一度に全件DOM化して重くなるため、検索は間引き・描画は分割して行う
 const HIST_CHUNK = 60;
 let _histRender = { items: [], idx: 0, lastLabel: '', counts: {} };
 let _histSearchTimer = null;
@@ -2120,7 +2052,6 @@ function renderHistoryList(keepCount) {
   _initHistoryListEvents(list);
   const prevScroll = keepCount ? list.scrollTop : 0;
 
-  // 検索を消すボタンは、入力があるときだけ出す
   const clearBtn = document.getElementById('history-search-clear');
   if (clearBtn) clearBtn.style.display = query ? 'flex' : 'none';
 
@@ -2128,7 +2059,6 @@ function renderHistoryList(keepCount) {
     ? hist.filter(h => (h.title || '').toLowerCase().includes(query) || (h.url || '').toLowerCase().includes(query))
     : hist;
 
-  // 見出しの件数バッジ
   const countEl = document.getElementById('history-count');
   if (countEl) {
     countEl.textContent = filtered.length;
@@ -2142,7 +2072,6 @@ function renderHistoryList(keepCount) {
     return;
   }
 
-  // 日付ラベルと件数だけ先に計算し、DOMは見える分から少しずつ作る
   const counts = {};
   const items = filtered.map(h => {
     const label = _histDayLabel(h.time);
@@ -2156,7 +2085,6 @@ function renderHistoryList(keepCount) {
   if (prevScroll) list.scrollTop = prevScroll;
 }
 
-// URLを「サイト名」と「パス」に分ける（履歴一覧で読みやすくするため）
 function _histUrlParts(url) {
   try {
     const u = new URL(url);
@@ -2168,7 +2096,6 @@ function _histUrlParts(url) {
   }
 }
 
-// 一覧は毎回作り直すので、クリックは親要素でまとめて受ける（1回だけ登録）
 function _initHistoryListEvents(list) {
   if (!list || list._tcDelegated) return;
   list._tcDelegated = true;
@@ -2218,7 +2145,6 @@ function formatTime(ts) {
   return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
 }
 
-// ======= 永続化 =======
 let _lastCookieSave = 0;
 let _saveTabsTimer = null;
 function _flushTabsToStorage() {
@@ -2231,7 +2157,7 @@ function _flushTabsToStorage() {
     if (activeTabId != null) localStorage.setItem('tc_activeTab', activeTabId);
     if (typeof TC_ACCOUNT !== 'undefined') {
       TC_ACCOUNT.saveTabs(data, tabCounter, activeTabId);
-      // Cookieの全件読み出しは重いので、保存は5秒に1回までに間引く
+
       if (TC_ACCOUNT.currentUser() && Date.now() - _lastCookieSave > 5000) {
         _lastCookieSave = Date.now();
         TC_ACCOUNT.saveCookies();
@@ -2253,7 +2179,7 @@ async function loadTabsFromStorage() {
     if (typeof TC_ACCOUNT !== 'undefined') {
       const d = await TC_ACCOUNT.getTabs();
       saved = d.tabs || []; counter = d.counter || 0; activeId = d.activeId;
-      // 同時にブックマーク・履歴もキャッシュ
+
       await _syncBookmarks();
       await _syncHistory();
     } else {
@@ -2268,14 +2194,14 @@ async function loadTabsFromStorage() {
       if (!t || typeof t.id !== 'number') continue;
       tabCounter = Math.max(tabCounter, t.id);
       if (!t.isNew) {
-        // 保存時のエンジン/オリジンに依存しないよう、元のURLから現在のエンジンの符号で張り直す
+
         let display = t.displayUrl;
         if (!display || !/^https?:\/\//i.test(display)) display = decodeProxyUrl(t.url);
         if (/^https?:\/\/[!-~]+$/i.test(display || '')) {
           t.displayUrl = display;
           try { t.url = await buildProxyUrl(display); } catch {}
         } else {
-          // 壊れた保存URLはニュータブとして復元（エラーページを出さない）
+
           t.url = null; t.isNew = true; t.displayUrl = '';
         }
       }
@@ -2283,14 +2209,13 @@ async function loadTabsFromStorage() {
       t.chromeGroupId = (t.chromeGroupId && chromeGroups.some(g => g.id === t.chromeGroupId)) ? t.chromeGroupId : null;
       t.muted = false;
       t.audible = false;
-      t.lazy = true; // 表示するときにiframeを作る
+      t.lazy = true;
       tabs.push(t);
     }
     renderTabs();
   } catch {}
 }
 
-// ======= プロキシエンジン（XR V1 専用） =======
 function enginePrefix() {
   return '/xr1-service/';
 }
@@ -2342,7 +2267,6 @@ async function buildProxyUrl(url) {
   return '/xr1-service/' + encodeForEngine(url);
 }
 
-// ======= ポップアップパネル排他制御 & スクリム同期 =======
 function _syncMobileScrim() {
   const scrim = document.getElementById('mobile-panel-scrim');
   if (!scrim) return;
@@ -2390,7 +2314,6 @@ function openSinglePanel(kind) {
 window.closeAllPanels = closeAllPanels;
 window.openSinglePanel = openSinglePanel;
 
-// ======= その他メニュー =======
 function toggleMoreOptions() {
   const panel = document.getElementById('more-options-panel');
   if (!panel) return;
@@ -2402,8 +2325,6 @@ function toggleMoreOptions() {
   }
 }
 
-// ======= 拡張機能パネル（拡張機能ボタンで開閉） =======
-// パネルは拡張機能ボタンの真下に開く（ボタンの位置から毎回計算・下に入りきらない場合は真上）
 function toggleExtPanel() {
   const panel = document.getElementById('ext-panel');
   if (!panel) return;
@@ -2426,8 +2347,7 @@ function positionExtPanel() {
   let left = r.left + r.width / 2 - w / 2;
   left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
   panel.style.left = left + 'px';
-  // 基本はボタンの真下に4pxの隙間で開く（ボタンの実位置基準）
-  // 下に入りきらない場合は従来どおり真上に開く
+
   const h = panel.offsetHeight || 160;
   if (r.bottom + 4 + h + 8 <= window.innerHeight) {
     panel.style.top = (r.bottom + 4) + 'px';
@@ -2446,18 +2366,12 @@ function escHtml(s) {
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
-// ======= 開発者ツール（Console / Elements）は devtools.js に統合 =======
-// ここには互換用の小さなヘルパーだけ残す。
 function _escHtml(text) {
   const d = document.createElement('div');
   d.textContent = String(text);
   return d.innerHTML;
 }
 
-// ======= UI非表示 =======
-// body.ui-hidden クラスを「唯一の真実の源」にする。
-// バーの表示/非表示も #content-area の余白もすべてこのクラスだけで制御し、
-// インライン style.display とクラスの二重管理による当たり判定のズレを防ぐ。
 function hideUI() {
   document.body.classList.add('ui-hidden');
   document.getElementById('show-ui-btn').classList.add('visible');
@@ -2467,7 +2381,6 @@ function showUI() {
   document.getElementById('show-ui-btn').classList.remove('visible');
 }
 
-// ======= フルスクリーン =======
 function toggleFullscreen() {
   if (!document.fullscreenElement) {
     document.documentElement.requestFullscreen().catch(() => {});
@@ -2476,7 +2389,6 @@ function toggleFullscreen() {
   }
 }
 
-// ======= ズーム =======
 let _zoomLevel = 100;
 function applyZoom() {
   document.querySelectorAll('.browser-frame').forEach(f => {
@@ -2508,8 +2420,6 @@ function toggleZoomPopup() {
   document.getElementById('zoom-popup').classList.toggle('open');
 }
 
-// ======= ズームポップアップ外クリックで閉じる =======
-// （ログシステムは devtools.js に移行）
 window.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('click', e => {
     const zp = document.getElementById('zoom-popup');
@@ -2517,7 +2427,6 @@ window.addEventListener('DOMContentLoaded', () => {
   });
 });
 
-// ======= テーマ管理（ダーク / ホワイト / システム同期 / カスタム）=======
 const GO_THEME_KEY = 'go_theme';
 
 function _applyTheme(mode) {
@@ -2541,21 +2450,18 @@ function getGoTheme() {
   return localStorage.getItem(GO_THEME_KEY) || 'dark';
 }
 
-// システムテーマ変更を監視
 try {
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
     if (getGoTheme() === 'system') _applyTheme('system');
   });
 } catch {}
 
-// ======= タブ偽装（クローク）起動時適用 =======
 function applyGoCloak() {
   if (window.TC_PREFS && typeof window.TC_PREFS.applyCloak === 'function') {
     window.TC_PREFS.applyCloak();
   }
 }
 
-// ======= go.html アカウントUI =======
 function renderGoAccountUI() {
   if (typeof TC_ACCOUNT === 'undefined') return;
   const user = TC_ACCOUNT.currentAccount();
@@ -2612,7 +2518,6 @@ function goToHome() {
   location.href = '../index.html';
 }
 
-// go-account-menu 外クリックで閉じる
 document.addEventListener('click', e => {
   const menu = document.getElementById('go-account-menu');
   const btn  = document.getElementById('go-account-btn');
@@ -2620,18 +2525,12 @@ document.addEventListener('click', e => {
     menu.style.display = 'none';
   }
 });
-// ======= 拡張機能: 広告ブロック（β / v2.2.0） =======
-// ON/OFFは下段ナビの拡張機能ボタン（パズル）→ 拡張機能一覧パネルで行う。
-// 仕組み: iframe 内に広告を隠すCSS（クラス/ID根拠）を注入しつつ、URL根拠の
-// 判定はJS側で行う。プロキシ(/xr1-service/)はURLをエンコードしてsrc/hrefに書き込むため、
-// CSSの属性セレクタ [src*="ドメイン"] では一切一致しない（v2.2.0で根本修正）。
-// 動的に注入される広告も MutationObserver で監視して非表示にする。
+
 const ADBLOCK_KEY = 'ext_adblock';
-// ルール本体は adblock-rules.js（SWと共有）。ここでは参照するだけ。
+
 const AD_CSS_SELECTOR = (window.TC_AD_RULES && window.TC_AD_RULES.cssSelector) || 'ins.adsbygoogle';
 function adblockEnabled() { return localStorage.getItem(ADBLOCK_KEY) !== 'false'; }
 
-// 属性値を復号して広告かどうか判定する（共通ルール TC_AD_RULES を使用）
 function _adIsAdUrl(u, cfg) {
   if (!u) return false;
   const R = window.TC_AD_RULES;
@@ -2647,18 +2546,16 @@ function _adIsAdUrl(u, cfg) {
     }
   } catch (e) {}
   if (dec && R.urlBlocked(dec)) return true;
-  // プロキシ化されていない生のURL（data-src、プロトコル相対 // など）
+
   const raw = String(u);
   if (/^https?:\/\//i.test(raw) && R.urlBlocked(raw)) return true;
   if (raw.indexOf('//') === 0 && R.urlBlocked('https:' + raw)) return true;
   return false;
 }
 
-// doc 内の要素を走査して URL根拠で広告と判断した要素をインライン非表示にする。
-// 非表示にした要素はスタイルタグに記録し、トグルOFFで復元できるようにする。
 function _adScanDoc(doc, st) {
   const hidden = st.__hidden;
-  // フレーム側に __uv$config があればそちらを優先（v3エンジンのフレームでは復号方式が異なる）
+
   const cfg = (doc.defaultView && doc.defaultView.__uv$config) ||
     (typeof __uv$config !== 'undefined' ? __uv$config : null);
   const els = doc.querySelectorAll('iframe,img,embed,object,video,source,script,link,a');
@@ -2678,7 +2575,6 @@ function _adScanDoc(doc, st) {
   }
 }
 
-// トグルOFF: 非表示にした要素を復元し、監視を停止してスタイルタグを外す
 function _adTeardown(frame) {
   try {
     const doc = frame.contentDocument;
@@ -2698,9 +2594,6 @@ function _adTeardown(frame) {
   } catch (e) {}
 }
 
-// YouTube のページでは非表示処理をしない。プレーヤー本体(#movie_player)に付く
-// "ad-created" クラスが [class*=" ad-"] に一致し、映像欄ごと display:none になる
-// （音だけ再生され、OS側の全画面でしか映像が見えない）。
 const AD_SKIP_HOST_RE = /(^|\.)(youtube\.com|youtube-nocookie\.com|youtu\.be)$/i;
 function _adSkipDoc(doc) {
   try {
@@ -2722,12 +2615,11 @@ function applyAdblock(frame) {
       st = doc.createElement('style');
       st.id = 'tc-adblock-style';
       st.__hidden = [];
-      // クラス/ID根拠の広告は従来どおりCSSで非表示（残り続けるため
-      // 後から注入される広告も自動で隠れる。URL根拠は下のJS判定が担当）
+
       st.textContent = AD_CSS_SELECTOR +
         '{display:none!important;visibility:hidden!important;height:0!important;width:0!important;}';
       (doc.head || doc.documentElement).appendChild(st);
-      // 動的に注入される広告を追跡（変化を400msに間引いて走査）
+
       try {
         const MO = (doc.defaultView && doc.defaultView.MutationObserver) ||
           (typeof window !== 'undefined' ? window.MutationObserver : null);
@@ -2745,12 +2637,11 @@ function applyAdblock(frame) {
         }
       } catch (e) {}
     }
-    // URL根拠の初回スキャン
+
     _adScanDoc(doc, st);
-  } catch (e) { /* クロスオリジン等はβでは無視 */ }
+  } catch (e) {  }
 }
 
-// ON/OFF およびサイト別許可リストをプロキシのService Workerへ伝える
 function syncAdblockToSW() {
   const msg = { type: 'tc-adblock', enabled: adblockEnabled(), disabledHosts: getAdblockDisabledHosts() };
   if (!navigator.serviceWorker) return;
@@ -2763,13 +2654,11 @@ function syncAdblockToSW() {
   }).catch(() => {});
 }
 
-// YouTube 再生診断（/xr1/yt-diag.js）: プロキシの Service Worker が要約した
-// 動画データの要求・応答をアプリ内ログに出す。build は動作中の SW の版。
 if (navigator.serviceWorker) {
   navigator.serviceWorker.addEventListener('message', (e) => {
     const d = e.data;
     if (d && d.msg === 'tcYtDiag' && typeof addLog === 'function') addLog(`[YT診断 sw:${d.build || '?'}] ${d.text}`);
-    // YouTube の再生方式が切り替わったら、開いている YouTube のタブを読み込み直して反映する（理由は xr1/yt-fallback.js 参照）
+
     if (d && d.msg === 'tcYtFallback') {
       document.querySelectorAll('iframe.browser-frame').forEach(f => {
         try {
@@ -2803,13 +2692,8 @@ window.toggleAdblock = toggleAdblock;
 updateAdblockBtn();
 syncAdblockToSW();
 
-
-// 全ての拡張機能をiframeへまとめて適用する統一フック。onload直後はDOMが
-// 完全でないことが多いため、1.5秒後・4秒後にも再適用する。
-// （従来はタブ復元経路でしか呼ばれておらず、アドレスバーから開いた
-//   ページには一切適用されていなかった — v2.2.0で修正）
 function applyAllExtensions(frame) {
-  // 新しい拡張機能はここに追加する
+
   applyAdblock(frame);
   if (typeof applyUserscriptsToFrame === 'function' && frame) {
     const tid = Number(String(frame.id || '').replace(/^frame-/, ''));
@@ -2823,9 +2707,6 @@ function scheduleExtensions(frame) {
   setTimeout(() => applyAllExtensions(frame), 4000);
 }
 
-
-// ======= Cookie: サイト別の保存設定（v2.3.0） =======
-// 'save' = 端末に残す（ログイン中はアカウントにも同期） / 'session' = ブラウザを閉じると削除
 function _activeSiteHost() {
   const tab = tabs.find(t => t.id === activeTabId);
   const u = tab && !tab.isNew ? (tab.displayUrl || decodeProxyUrl(tab.url)) : '';
@@ -2871,7 +2752,7 @@ async function setCookieModeForSite(mode) {
   const host = _activeSiteHost();
   if (!host) return;
   TC_COOKIES.setSitePolicy(host, mode);
-  // 「保存する」へ変えたら今ある分もアカウントへ同期する
+
   try { if (TC_ACCOUNT.currentUser()) await TC_ACCOUNT.saveCookies(); } catch {}
   renderCookiePanel();
 }
@@ -2888,7 +2769,6 @@ window.toggleCookiePanel = toggleCookiePanel;
 window.setCookieModeForSite = setCookieModeForSite;
 window.deleteCookiesForSite = deleteCookiesForSite;
 
-// ======= サイト別設定パネル（広告ブロック / PC・スマホ切替 / Cookie削除） =======
 var ADBLOCK_DISABLED_HOSTS_KEY = 'tc_adblock_disabled_hosts';
 var SITE_UA_MODES_KEY = 'tc_site_ua_modes';
 
@@ -3000,7 +2880,6 @@ window.toggleSiteAdblock = toggleSiteAdblock;
 window.setSiteUaMode = setSiteUaMode;
 window.reopenClosedTab = reopenClosedTab;
 
-// ======= ページ内検索バー (Ctrl+F / メニュー) =======
 let _tcFindMarks = [];
 let _tcFindIdx = -1;
 
@@ -3129,7 +3008,6 @@ window.tcFindRun = tcFindRun;
 window.tcFindStep = tcFindStep;
 window.tcFindKey = tcFindKey;
 
-// グローバルキーボードショートカット（Ctrl+F: ページ内検索 / Ctrl+Shift+T: 閉じたタブを復元）
 document.addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey;
   if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') {
@@ -3144,7 +3022,6 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// ニュータブのショートカットホバー時にサーバー側DNSを事前解決する
 document.addEventListener('pointerenter', (e) => {
   const card = e.target && e.target.closest && e.target.closest('.nt-shortcut');
   if (!card) return;
@@ -3153,9 +3030,6 @@ document.addEventListener('pointerenter', (e) => {
   if (m) preconnectUrl(m[0]);
 }, true);
 
-// =========================================================================
-// 1. タブ自動スリープ（Chrome風メモリセーバー）
-// =========================================================================
 const TAB_SLEEP_KEY = 'libreda_tab_sleep_min';
 let tabSleepMinutes = (() => {
   try {
@@ -3239,9 +3113,6 @@ window.sleepInactiveTabsNow = sleepInactiveTabsNow;
 window.sleepTab = sleepTab;
 window.updateTabSleepUi = updateTabSleepUi;
 
-// =========================================================================
-// 2. 多言語ページ翻訳（サーバー中継 /api/translate）
-// =========================================================================
 const TRANSLATE_LANG_KEY = 'libreda_translate_lang';
 const SUPPORTED_TRANSLATE_LANGS = ['ja', 'en', 'zh-CN', 'zh-TW', 'ko', 'es', 'fr', 'de', 'pt', 'ru', 'it', 'ar', 'hi', 'th', 'vi', 'id'];
 
@@ -3362,7 +3233,6 @@ async function translateCurrentPage() {
     return;
   }
 
-  // 既に翻訳済みなら一度原文に戻してから新しい言語へ翻訳
   if (iframe.__libredaOrigText instanceof Map && iframe.__libredaOrigText.size > 0) {
     for (const [node, orig] of iframe.__libredaOrigText.entries()) {
       try { if (node && node.parentNode) node.nodeValue = orig; } catch {}
@@ -3384,7 +3254,6 @@ async function translateCurrentPage() {
   iframe.__libredaOrigText = origMap;
   const target = translateTargetLang;
 
-  // バッチ分割（最大25ノードまたは3200文字）
   const batches = [];
   let cur = [];
   let curLen = 0;
@@ -3458,9 +3327,6 @@ window.translateCurrentPage = translateCurrentPage;
 window.restoreCurrentPageTranslation = restoreCurrentPageTranslation;
 window.updateTranslateButtonState = updateTranslateButtonState;
 
-// =========================================================================
-// 3. サイト別カスタム CSS / JS（ミニ・ユーザースクリプト）
-// =========================================================================
 const USERSCRIPTS_KEY = 'libreda_userscripts';
 let _usFormType = 'css';
 
@@ -3614,7 +3480,6 @@ function applyUserscriptsToFrame(iframe, tab) {
     }
   });
 
-  // 無効化・削除された CSS ルールを即時除去し、JS 実行済み記録もリセット
   doc.querySelectorAll('style[data-libreda-us]').forEach(el => {
     const id = el.getAttribute('data-libreda-us');
     if (!activeCssIds.has(id)) el.remove();
@@ -3833,7 +3698,6 @@ window.addUserscriptPreset = addUserscriptPreset;
 window.applyUserscriptsToFrame = applyUserscriptsToFrame;
 window.updateUserscriptCountUi = updateUserscriptCountUi;
 
-// ── ブラウザゲーム等の通知ブリッジ（親画面トースト＆通知クリック時のタブ切替） ──
 (function initSiteNotificationBridge() {
   function focusTabByUrl(url) {
     if (!url || !Array.isArray(tabs)) return;
@@ -3870,7 +3734,6 @@ window.updateUserscriptCountUi = updateUserscriptCountUi;
   }
 })();
 
-// ── XR V1 サイト起動超高速化: 事前プリウォーム（DNS/TLS/H2 + /xr1-mux + 先読み）──
 (function initXr1Prewarm() {
   const _warmedOrigins = new Map();
   let _xr1SwReg = null;
@@ -3919,10 +3782,8 @@ window.updateUserscriptCountUi = updateUserscriptCountUi;
     return '';
   }
 
-  // 起動直後に /xr1-mux を先回り確立
   setTimeout(warmMux, 200);
 
-  // アドレスバー入力中にドメインが確定したら即 DNS + TLS + H2 を事前確立
   let _addrTimer = null;
   document.addEventListener('input', (ev) => {
     if (!ev.target || ev.target.id !== 'address-input') return;
@@ -3938,7 +3799,6 @@ window.updateUserscriptCountUi = updateUserscriptCountUi;
     }, 180);
   }, { passive: true });
 
-  // ニュータブショートカット・ブックマーク・履歴のホバーでオリジン事前接続、押下で HTML 先読み
   document.addEventListener('pointerenter', (ev) => {
     const t = ev.target && ev.target.closest ? ev.target.closest('.nt-shortcut,.bm-item,.hist-item') : null;
     if (!t) return;

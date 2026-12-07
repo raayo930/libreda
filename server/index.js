@@ -24,15 +24,8 @@ const xr1CustomPath = fileURLToPath(new URL("../public/xr1/", import.meta.url));
 const baremuxPath = fileURLToPath(new URL("../node_modules/@mercuryworkshop/bare-mux/dist/", import.meta.url));
 const dataPath = fileURLToPath(new URL("../user-data/", import.meta.url));
 const readmePath = fileURLToPath(new URL("../readme.md", import.meta.url));
-// bare v2 は上流へ送るヘッダーから `connection` を除外する（forbiddenSendHeaders）ため、
-// WebSocket のアップグレード要求が Node 既定の `Connection: keep-alive` で送られ、
-// 上流が101を返さず「Remote did not upgrade the WebSocket」になる。
-// → `Upgrade` ヘッダー付きの要求だけ `Connection: Upgrade` を付与するエージェントを使う。
-// （XR V1 経由で Call of War 等のWebSocketゲームを動かすために必要）
-// さらに、YouTube / Google 等は Set-Cookie や Link ヘッダーで Node 既定の 16KB を超える応答ヘッダーを返し、
-// 「Parse Error: Header overflow」(bare server error 500) になる。→ 上流応答のヘッダー上限を引き上げる。
-//   ClientRequest#maxHeaderSize はソケット割り当て前（addRequest 時点）に設定すれば有効。
-const MAX_UPSTREAM_HEADER_SIZE = 1024 * 1024; // 1MB
+
+const MAX_UPSTREAM_HEADER_SIZE = 1024 * 1024;
 function prepareUpstreamRequest(req) {
   try { if (req.getHeader("upgrade")) req.setHeader("connection", "Upgrade"); } catch {}
   try { req.maxHeaderSize = MAX_UPSTREAM_HEADER_SIZE; } catch {}
@@ -59,7 +52,7 @@ class UpgradeHttpsAgent extends HttpsAgent {
     return sock;
   }
 }
-// 上流向け DNS ルックアップキャッシュ（初回接続の DNS 解決待ちを短縮・120秒TTL・最大1000件）
+
 const DNS_CACHE_TTL_MS = 120_000;
 const DNS_CACHE_MAX = 1000;
 const _dnsCache = new Map();
@@ -115,7 +108,7 @@ const bare = createBareServer("/bare/", {
   httpAgent: upstreamHttpAgent,
   httpsAgent: upstreamHttpsAgent,
 });
-// XR V1 HTTP/2 上流エージェント（ALPN で h2 自動ネゴシエーション・非対応サーバーは自動で HTTP/1.1 フォールバック）
+
 function safeCachedDnsLookup(hostname, options, callback) {
   if (typeof options === "function") {
     callback = options;
@@ -150,26 +143,20 @@ const h2UpstreamAgent = new UndiciAgent({
 const app = express();
 dotenv.config();
 
-/* ── セキュリティヘッダー ────────────────────────────────── */
-// Helmet を入れずとも最低限のヘッダーを付与し、MIME スニッフィング/クリックジャッキング/
-// リファラ漏洩などの一般的な攻撃面を縮小する。
 app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "SAMEORIGIN");
   res.setHeader("Referrer-Policy", "no-referrer-when-downgrade");
-  res.setHeader("X-XSS-Protection", "0"); // 古い XSS Auditor は無効化が推奨
+  res.setHeader("X-XSS-Protection", "0");
   res.setHeader("Permissions-Policy", "geolocation=(self), microphone=(self), camera=(self), fullscreen=*");
-  // プロキシ機能の都合上、HSTS / CSP は強制しない（UV/Bare の動作を壊さないため）
+
   next();
 });
 
-// アプリ自身の配信物（UV 本体 380KB など、プロキシ先の各ページが読み込むスクリプト）を gzip 圧縮する。
-// プロキシ通信（/bare/）は server.on("request") で app より前に振り分けるので対象外。
 app.use(compression());
 
-// JSON ペイロードを 1MB に制限し、リクエスト爆撃による DoS を抑止
 app.use(express.json({ limit: "1mb" }));
-// 認証 API（登録 / ログイン / ログアウト / me / update / delete）
+
 attachAuthRoutes(app);
 
 app.get("/favicon.ico", (req, res) => res.redirect(301, "/icons/icon.svg"));
@@ -178,14 +165,9 @@ app.get("/worksheets/news.html", (req, res) => res.redirect(301, "/pages/news.ht
 app.get("/worksheets/settings.html", (req, res) => res.redirect(301, "/pages/settings.html"));
 app.get("/worksheets/libreda-icon.svg", (req, res) => res.redirect(301, "/icons/icon.svg"));
 
-/* ── ユーザーデータファイルへの読み取り保護 ──────────────────
-   static 配信より前に置き、/worksheets/data/ 配下の個人データファイルが
-   無認証で誰でも GET できる問題（パスワードハッシュ等の漏洩）を塞ぐ。
-   - account.json（旧・脆弱な平文ハッシュ一覧）は一切配信しない
-   - <username>.json はログイン中の本人のみ GET 可能           */
 app.get(["/api/user-data/:filename", "/worksheets/data/:filename"], async (req, res, next) => {
   const filename = req.params.filename;
-  // NUL バイト・トラバーサル・先頭ドットを拒否し、許可文字と拡張子を厳格化
+
   if (
     typeof filename !== "string" ||
     filename.length > 128 ||
@@ -196,7 +178,7 @@ app.get(["/api/user-data/:filename", "/worksheets/data/:filename"], async (req, 
   ) {
     return res.status(400).json({ error: "Invalid filename" });
   }
-  // 旧アカウント一覧は機微情報を含むため完全非公開
+
   if (filename === "account.json") {
     return res.status(404).json({ error: "Not Found" });
   }
@@ -204,7 +186,7 @@ app.get(["/api/user-data/:filename", "/worksheets/data/:filename"], async (req, 
   if (!username) {
     return res.status(401).json({ error: "ログインが必要です" });
   }
-  // 自分のデータファイルのみ許可
+
   if (filename !== `${username}.json`) {
     return res.status(403).json({ error: "Forbidden" });
   }
@@ -228,18 +210,11 @@ app.get(["/api/user-data/:filename", "/worksheets/data/:filename"], async (req, 
   }
 });
 
-// data ディレクトリ全体の静的配信を無効化（一覧/直リンクでの漏洩防止）。
-// 個別ファイルの GET は上の認可付きハンドラ経由でのみ。
-// PUT（書き込み）は後段の認可付きハンドラに委ねるため、ここでは素通しする。
 app.use("/worksheets/data", (req, res, next) => {
   if (req.method === "PUT") return next();
   res.status(404).json({ error: "Not Found" });
 });
 
-/* ── News API（readme.md の更新履歴を配信）─────────────────
-   readme.md の内容をそのまま返す軽量エンドポイント。
-   フロント側（news.html）で Markdown をパースして表示する。
-   小さなキャッシュを持たせ、ファイル更新時刻が変わったら読み直す。 */
 let _readmeCache = { mtimeMs: 0, content: "" };
 app.get("/api/news", async (req, res) => {
   try {
@@ -263,17 +238,13 @@ app.get("/api/news", async (req, res) => {
   }
 });
 
-/* ── Version API（readme.md の更新履歴の先頭バージョンを配信）──
-   「## 更新履歴」セクション内で最初に現れる `### vX.Y.Z` 見出しを
-   現在のバージョンとして返す。readme.md を更新するだけでフロントの
-   バージョンバッジが追従する。 */
 let _versionCache = { mtimeMs: 0, version: null };
 function _parseLatestVersion(markdown) {
   if (typeof markdown !== "string") return null;
-  // 「# 更新履歴」(h1) または「## 更新履歴」(h2) 以降に絞り込む（無ければ全文を対象）
+
   const histIdx = markdown.search(/^#{1,2}\s+更新履歴\s*$/m);
   const scope = histIdx >= 0 ? markdown.slice(histIdx) : markdown;
-  // 最初の `## v1.2` / `## v1.3.5` または `### v1.2` などの見出しを拾う
+
   const m = scope.match(/^#{2,3}\s+(v[0-9][0-9A-Za-z.\-]*)\s*$/m);
   return m ? m[1] : null;
 }
@@ -299,10 +270,6 @@ app.get("/api/version", async (req, res) => {
   }
 });
 
-// WebKit(iPad/iPhone)は SW 本体のバイト列が同じだと、importScripts() 先だけが
-// 変わっても SW を入れ替えない（修正を配信しても端末に届かない）。
-// 取り込み先を含めたハッシュを本体末尾に付け、どれかが変われば本体も変わるようにする。
-// imports: ファイルパス、または内容を返す関数。
 async function sendServiceWorker(res, mainFile, imports) {
   res.setHeader("Cache-Control", "no-cache");
   try {
@@ -319,11 +286,9 @@ async function sendServiceWorker(res, mainFile, imports) {
   }
 }
 
-// ⚠ express.static より前に置くこと。後ろだと static が先に /xr1/sw.js を返し、
-// Service-Worker-Allowed が付かず /xr1-service/ スコープで登録できない。
 app.get("/xr1/sw.js", (req, res) => {
   res.setHeader("Service-Worker-Allowed", "/xr1-service/");
-  // 広告ブロック対応のカスタムSW（標準の dist/sw.js に広告ブロックを追加したもの）
+
   sendServiceWorker(res, xr1CustomPath + "sw.js", [
     getPatchedBundle,
     xr1CustomPath + "xr.config.js",
@@ -338,7 +303,7 @@ app.get("/xr1/sw.js", (req, res) => {
     xr1CustomPath + "yt-fallback.js",
   ]);
 });
-// YouTube の再生トークンをサーバー側で発行する（理由は yt-pot.js 参照）。XR V1 の SW が呼ぶ。
+
 app.get("/xr1/yt-pot", createRateLimit(), async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   const videoId = String(req.query.v || "");
@@ -350,7 +315,7 @@ app.get("/xr1/yt-pot", createRateLimit(), async (req, res) => {
     res.status(503).json({ error: "token unavailable" });
   }
 });
-// 事前DNS解決（ニュータブのショートカットホバー時等に呼び、初回読み込みを短縮）
+
 const PRECONNECT_HOST_RE = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
 app.get("/api/preconnect", (req, res) => {
   const host = String(req.query.host || "").trim().toLowerCase();
@@ -445,7 +410,6 @@ app.get("/api/favicon", async (req, res) => {
   return res.send(img.body);
 });
 
-// 多言語ページ翻訳エンドポイント（プロキシ内ページのテキストを一括翻訳）
 const TRANSLATE_LANG_RE = /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/;
 async function translateViaGtx(q, target, source = "auto") {
   const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(source)}&tl=${encodeURIComponent(target)}&dt=t`;
@@ -501,7 +465,7 @@ app.post("/api/translate", async (req, res) => {
       if (parts.length === texts.length) {
         translations = parts;
       } else {
-        // セパレータ数がズレた場合は安全に個別翻訳へフォールバック（並列5件）
+
         translations = new Array(texts.length);
         for (let i = 0; i < texts.length; i += 5) {
           const slice = texts.slice(i, i + 5);
@@ -537,16 +501,6 @@ const vendorStaticOpts = {
 };
 app.use(express.static(publicPath, appStaticOpts));
 
-// XR V1（UV V3ベースエンジン）を /xr1-service/ で配信。
-// 【UV rewriter 不具合パッチ】
-// UV の Identifier ハンドラは MethodDefinition のキーは除外するが、クラスフィールド宣言
-// (PropertyDefinition) のキーを除外しないため、`class A { location; }` が
-// `class A { __uv.$get(location); }` に書き換えられ SyntaxError になる
-// (Call of War のログイン後ゲーム本体 model.*.js が読み込めず真っ白になる原因)。
-// 同じ理由で、ラベル（`top: do { ... } while (...)`、`break top`、`continue top`）や、
-// 宣言の位置にある識別子（`catch (top)`、`import top from`、`(class top {})`、`const [top] = x`）も
-// `__uv.$get(top)` に書き換えられ SyntaxError になる（X のログイン画面が開けない原因）。
-// node_modules は直接編集できないため、配信時にバンドルへパッチを当てる。
 let patchedBundleCache = null;
 async function getPatchedBundle() {
   if (patchedBundleCache) return patchedBundleCache;
@@ -577,12 +531,7 @@ app.get(["/xr1/xr.bundle.js", "/xr1/uv.bundle.js"], async (req, res) => {
     res.sendFile(join(uvPath, "uv.bundle.js"));
   }
 });
-// 【UV handler postMessage 不具合パッチ】
-// Cloudflare Turnstile や OAuth 認証フレームが `window.parent.postMessage(...)` を呼ぶ際、
-// 関数参照のキャッシュや eval/Function 経由だと `t.that.__uv$source` が更新されず受信側(__uv)のまま残り、
-// `ev.source` と `ev.origin` の両方が受信側オリジンになって「Ignored message from wrong origin」で失敗する。
-// parent / top ゲッターでプロキシ対象 Window を返す際に `__uv$source = e`（参照元＝送信側）を設定し、
-// さらに MessageEvent.origin ゲッターで `r.__data` が falsy/null の場合にも `__origin` を返すよう修正する。
+
 let patchedHandlerCache = null;
 async function getPatchedHandler() {
   if (patchedHandlerCache) return patchedHandlerCache;
@@ -666,10 +615,6 @@ app.use("/xr1/", express.static(xr1CustomPath, appStaticOpts));
 app.use("/xr1/", express.static(uvPath, vendorStaticOpts));
 app.use("/baremux/", express.static(baremuxPath, vendorStaticOpts));
 
-// ── サーバー側 /xr1-service/* ストリーミング・フォールバック（ダウンロード救済） ──
-// Chrome の <a download> や iOS/iPadOS Safari のダウンロードマネージャは Service Worker を経由せず
-// 直接 Express の /xr1-service/<base64> へ GET/HEAD を送る。従来は 404 で毎回失敗していたため、
-// Base64 デコードして上流ファイルをそのままストリーミング中継する。
 function isPrivateOrLoopbackIp(ip) {
   if (!ip) return true;
   const s = String(ip).toLowerCase();
@@ -830,12 +775,6 @@ app.use("/xr1-service/", async (req, res, next) => {
   forwardStream(currentUrl, 0);
 });
 
-// bare v2 / v3 のHTTPリクエストで x-bare-headers（分割された x-bare-headers-0, -1 ... 含む）に
-// host が無い場合はサーバー側で補完し、また accept-encoding を gzip, deflate に正規化する。
-// bare-serverは上流へ setHost:false で送信するため、hostが無いとHostヘッダー無しの
-// リクエストになり、Cloudflare配下のサイトが 400 Bad Request を返す。
-// またブラウザが br / zstd を要求すると一部サイトで圧縮解凍不整合になるため、
-// Node / ブラウザ双方で確実に扱える gzip, deflate に統一する。
 function prepareBareRequest(req) {
   req.headers["accept-encoding"] = "gzip, deflate";
   try {
@@ -886,18 +825,15 @@ function prepareBareRequest(req) {
       }
     }
   } catch {
-    // 不正なJSONは bare-server 側のバリデーションに任せる
+
   }
 }
 
-/* ── 簡易レートリミッタ ── */
-// 外部依存を増やさず、IP ごとのスライディングウィンドウで毎分の回数を制限する。
-// 呼び出しごとに別のバケットを持つ（用途の違うエンドポイントが互いの枠を使い切らないように）。
 const RL_WINDOW_MS = 60_000;
-const RL_MAX = 60; // 1 分あたり 60 回まで
+const RL_MAX = 60;
 function createRateLimit() {
-  const bucket = new Map(); // ip -> { count, resetAt }
-  // バケットの肥大化防止
+  const bucket = new Map();
+
   setInterval(() => {
     const now = Date.now();
     for (const [k, v] of bucket) if (v.resetAt < now) bucket.delete(k);
@@ -922,14 +858,10 @@ function createRateLimit() {
   };
 }
 
-// ユーザーデータファイルの書き込みエンドポイント
 app.put(["/api/user-data/:filename", "/worksheets/data/:filename"], createRateLimit(), async (req, res) => {
   try {
     const filename = req.params.filename;
-    // ディレクトリトラバーサル対策
-    // `%` を許可していると `%2e%2e` 等が二段デコードで悪用されうるため許可文字を厳格化。
-    // 半角英数字 / アンダースコア / ハイフン / ドット のみ、拡張子は .json 固定。
-    // NUL バイト・先頭ドット (隠しファイル)・`..`・過長名も明示的に拒否。
+
     if (
       typeof filename !== "string" ||
       filename.length > 128 ||
@@ -941,8 +873,6 @@ app.put(["/api/user-data/:filename", "/worksheets/data/:filename"], createRateLi
       return res.status(400).json({ error: "Invalid filename" });
     }
 
-    // ── 認可: ログイン中の本人のデータファイルのみ書き込み可 ──
-    // 旧実装では誰でも任意ユーザーのファイルを上書きでき、なりすまし・改ざんが可能だった。
     const sessionUser = getSessionUser(req);
     if (!sessionUser) {
       return res.status(401).json({ error: "ログインが必要です" });
@@ -952,7 +882,7 @@ app.put(["/api/user-data/:filename", "/worksheets/data/:filename"], createRateLi
     }
 
     const filePath = resolve(join(dataPath, filename));
-    // dataPath の外へのアクセスを禁止（path.resolve 後に再確認）
+
     const baseResolved = resolve(dataPath);
     if (
       filePath !== baseResolved &&
@@ -961,13 +891,10 @@ app.put(["/api/user-data/:filename", "/worksheets/data/:filename"], createRateLi
       return res.status(403).json({ error: "Forbidden" });
     }
 
-    // 受信ボディが JSON オブジェクト/配列でない場合は拒否
     if (req.body === null || (typeof req.body !== "object")) {
       return res.status(400).json({ error: "Body must be a JSON object or array" });
     }
 
-    // 認証関連の機微フィールドはデータファイルに保存させない
-    // （認証情報は auth-data/auth.json でサーバーが一元管理する）
     const body = req.body;
     if (body && !Array.isArray(body)) {
       for (const k of ["passwordHash", "salt", "hash", "password", "admin"]) {
@@ -975,7 +902,6 @@ app.put(["/api/user-data/:filename", "/worksheets/data/:filename"], createRateLi
       }
     }
 
-    // シリアライズ後サイズで再チェック（1MB）
     const serialized = JSON.stringify(body, null, 2);
     if (serialized.length > 1024 * 1024) {
       return res.status(413).json({ error: "Payload too large" });
@@ -985,16 +911,12 @@ app.put(["/api/user-data/:filename", "/worksheets/data/:filename"], createRateLi
     await writeFile(filePath, serialized, "utf8");
     res.json({ ok: true });
   } catch (e) {
-    // エラーメッセージをそのままクライアントへ返さない（情報漏洩防止）
+
     console.error("data write error:", e);
     res.status(500).json({ error: "Internal Server Error" });
   }
 });
 
-/* ── 最終エラーハンドラ（必ず全ルートの後に登録する）──────────
-   不正な JSON / 巨大ペイロード / 予期せぬ例外で Express 既定の
-   スタックトレース付き HTML エラーページが返るのを防ぐ（情報漏洩防止）。
-   4 引数シグネチャにすることで Express がエラーミドルウェアと認識する。 */
 app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
   if (err && (err.type === "entity.parse.failed" || err.type === "entity.too.large")) {
@@ -1004,15 +926,11 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: "Internal Server Error" });
 });
 
-// ブラウザ → 本サーバー方向も、Cookie が多いサイトで x-bare-headers が巨大になるため上限を拡大
 const server = createServer({ maxHeaderSize: MAX_UPSTREAM_HEADER_SIZE });
 server.on("connection", (socket) => {
   try { socket.setNoDelay(true); } catch {}
 });
 
-// ── サーバー側 共有静的アセット RAM キャッシュ（/bare/v2/・/bare/v3/ 高速化）──
-// 認証・Cookie・HTML を一切含まない、上流が明示的にキャッシュ許可（max-age>=60 かつ非private）した
-// JS / CSS / 画像 / フォント等の静的アセットのみを最大 64MB LRU で保持し、初回訪問や別タブでも <1ms で返す。
 const BARE_RAM_MAX_BYTES = 64 * 1024 * 1024;
 const BARE_RAM_MAX_ITEM = 3 * 1024 * 1024;
 const BARE_RAM_MAX_TTL_MS = 3600 * 1000;
@@ -1077,7 +995,7 @@ function _extractBareCacheKey(req) {
     return null;
   }
   if (!proto || !host || !path) return null;
-  // 認証・Cloudflare チャレンジ系はサーバーRAMキャッシュ対象外
+
   if (/accounts\.google\.com|challenges\.cloudflare\.com/i.test(String(host)) || String(path).startsWith("/cdn-cgi/")) {
     return null;
   }
@@ -1184,11 +1102,6 @@ function _bareCacheTtlMs(hMap) {
   return Math.min(maxAge * 1000, BARE_RAM_MAX_TTL_MS);
 }
 
-// ── XR V1 サーバー側 HTML 先読みプリウォーム（コールド読み込み劇的高速化）──
-// HTML をクライアントへストリーミング返却すると同時に、先頭 64KB から重要な CSS / JS / preload
-// URL を抽出して HTTP/2 上流で先行取得し、サーバー RAM キャッシュへ事前格納する。
-// ブラウザが HTML を書き換え・解析してサブリソースを要求する頃には既に RAM に載っているため、
-// 初回サイト表示（特に GitHub / Wikipedia / X 等の多アセットサイト）の待ち時間を大幅に削減する。
 const _prewarmInFlight = new Set();
 const _originWarmAt = new Map();
 const PREWARM_MAX_PER_HTML = 16;
@@ -1275,7 +1188,7 @@ function _prewarmHtmlSubresources(htmlText, baseUrl, linkHeader) {
     }
   }
   if (htmlText) {
-    // <link rel="stylesheet|preload|modulepreload" href="...">
+
     const linkTagRe = /<link\b[^>]*>/gi;
     let tm;
     while ((tm = linkTagRe.exec(htmlText)) && found.size < PREWARM_MAX_PER_HTML) {
@@ -1287,7 +1200,7 @@ function _prewarmHtmlSubresources(htmlText, baseUrl, linkHeader) {
         try { found.add(new URL(rawHref.replace(/&amp;/g, "&"), baseUrl).href); } catch {}
       }
     }
-    // <script ... src="...">
+
     const scriptTagRe = /<script\b[^>]*\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/gi;
     let sm;
     while ((sm = scriptTagRe.exec(htmlText)) && found.size < PREWARM_MAX_PER_HTML) {
@@ -1300,7 +1213,6 @@ function _prewarmHtmlSubresources(htmlText, baseUrl, linkHeader) {
   for (const url of found) _prewarmSingleAsset(url);
 }
 
-// オリジンの DNS + TLS + HTTP/2 接続を事前確立（ナビゲーション前の事前ウォームアップ用）
 function _prewarmOriginConnection(rawUrl) {
   let u;
   try { u = new URL(String(rawUrl || "")); } catch { return; }
@@ -1335,7 +1247,6 @@ app.get("/api/prewarm", (req, res) => {
   res.status(204).end();
 });
 
-// ── XR V1 HTTP/2 上流プロキシ（/bare/v3/）& バイナリ多重化 WebSocket（/xr1-mux）──
 const H2_FORBIDDEN_REQ_HEADERS = new Set([
   "host", "connection", "keep-alive", "transfer-encoding",
   "upgrade", "proxy-connection", "te", "http2-settings",
@@ -1394,7 +1305,7 @@ function _isH2SafeBareV3Request(req) {
   if (urlPath !== "/bare/v3/" && urlPath !== "/bare/v3") return false;
   const target = req.headers["x-bare-url"];
   if (!target || !/^https?:\/\//i.test(String(target))) return false;
-  // GET / HEAD は完全に安全に HTTP/2 上流化できる（失敗時は bare へフォールバック）
+
   return req.method === "GET" || req.method === "HEAD";
 }
 
@@ -1465,7 +1376,6 @@ async function _handleBareV3Http2(req, res, cacheKey) {
   let chunks = [];
   let totalBytes = 0;
 
-  // HTML 応答なら Link ヘッダーを即座にプリウォーム（さらに先頭 64KB からも CSS/JS を先読み）
   const isHtmlResp = upStatus === 200 && /text\/html/i.test(String(upHeaders["content-type"] || ""));
   if (isHtmlResp && upHeaders["link"]) {
     _prewarmHtmlSubresources("", u.href, upHeaders["link"]);
@@ -1523,8 +1433,6 @@ async function _handleBareV3Http2(req, res, cacheKey) {
   }
 }
 
-// ── XR V1 バイナリ多重化 WebSocket サーバー（/xr1-mux）──
-// 1 本の常時接続 WS 上で複数 HTTP リクエストを並列ストリーミング（ブラウザの 6 並列上限を突破）
 const MUX_TYPE_REQ = 1;
 const MUX_TYPE_HDR = 2;
 const MUX_TYPE_DATA = 3;
@@ -1603,7 +1511,7 @@ xrMuxWss.on("connection", (ws) => {
     }
 
     const reqHdrs = _sanitizeUpstreamReqHeaders(meta.headers);
-    // サーバー RAM キャッシュ照合（Cookie / Authorization / Range 無し GET のみ）
+
     const canCache = method === "GET"
       && !/accounts\.google\.com|challenges\.cloudflare\.com/i.test(u.hostname)
       && !u.pathname.startsWith("/cdn-cgi/")
@@ -1620,7 +1528,7 @@ xrMuxWss.on("connection", (ws) => {
         let bodyBuf = hit.body;
         const enc = String(hit.headers["content-encoding"] || parsedUp["content-encoding"] || "").toLowerCase().trim();
         if (bodyBuf && bodyBuf.length > 0 && (enc === "gzip" || enc === "deflate" || enc === "br")) {
-          // キャッシュ済み圧縮ボディは mux 応答用に解凍して送る（失敗時はフォールバック）
+
           try {
             const dec = enc === "gzip" ? createGunzip() : enc === "br" ? createBrotliDecompress() : createInflate();
             const outChunks = [];
@@ -1701,7 +1609,6 @@ xrMuxWss.on("connection", (ws) => {
         ? upRes.body.pipe(rawEnc === "gzip" ? createGunzip() : rawEnc === "br" ? createBrotliDecompress() : createInflate())
         : upRes.body;
 
-      // /xr1-mux 経由の HTML は既に解凍済みなので、先頭 64KB から CSS/JS を即座に HTTP/2 先読みして RAM へ格納！
       const isMuxHtml = upStatus === 200 && /text\/html/i.test(String(upHeaders["content-type"] || ""));
       if (isMuxHtml && upHeaders["link"]) {
         _prewarmHtmlSubresources("", u.href, upHeaders["link"]);
@@ -1785,9 +1692,7 @@ server.on("request", (req, res) => {
       });
       return;
     }
-    // 【重要】bare は全リクエストが同一URL(/bare/v2/)で、宛先は x-bare-* ヘッダーだけで区別される。
-    // 応答に Cache-Control / Vary が無いとブラウザのHTTPキャッシュがURLだけで照合し、
-    // 別サイトの応答を全リクエストに使い回してしまうため必ずキャッシュ禁止にする。
+
     const _origWriteHead = res.writeHead;
     const _origWrite = res.write;
     const _origEnd = res.end;
@@ -1868,7 +1773,7 @@ server.on("upgrade", (req, socket, head) => {
   try {
     pathname = new URL(req.url, `http://${req.headers.host || "localhost"}`).pathname;
   } catch {
-    // URL 解析に失敗した upgrade はどのハンドラも処理できないため即座に破棄
+
     try { socket.destroy(); } catch {}
     return;
   }

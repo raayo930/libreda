@@ -1,7 +1,3 @@
-// =====================================================
-//  Libreda V1 — Custom Shortcuts Manager
-//  ホーム画面 (index.html) と 新規タブ (go.html) で共有
-// =====================================================
 (function () {
   const STORAGE_KEY = 'libreda_shortcuts';
   const MAX_SHORTCUTS = 12;

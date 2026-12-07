@@ -1,11 +1,5 @@
-/* ============================================================================
- * Libreda V1 DevTools — Console / Elements 統合パネル
- * 既存の CSS 変数(--surface, --border, --accent …)に追従するのでライト/ダーク両対応
- * ========================================================================== */
-
 :root { --dt-h: 0px; }
 
-/* ── パネル本体 ── */
 #dt-panel {
   position: fixed; left: 0; right: 0;
   bottom: calc(var(--bottom-bar-h, 56px) + var(--safe-bottom, 0px));
@@ -18,7 +12,7 @@
   box-shadow: 0 -6px 20px rgba(0,0,0,.25);
 }
 #dt-panel.open { display: flex; }
-/* パネルが開いている間はページ側を押し上げる(被さって隠れない) */
+
 body.dt-open #content-area { bottom: calc(var(--bottom-bar-h, 56px) + var(--safe-bottom, 0px) + var(--dt-h)); }
 body.dt-open.ui-hidden #content-area { bottom: var(--dt-h); }
 
@@ -32,7 +26,6 @@ body.dt-open.ui-hidden #content-area { bottom: var(--dt-h); }
 .dt-resize::after { content: ''; position: absolute; left: 50%; top: 3px; width: 36px; height: 3px; margin-left: -18px; border-radius: 2px; background: var(--border); }
 .dt-resize:hover::after { background: var(--accent); }
 
-/* ── ヘッダ(タブ) ── */
 .dt-top { display: flex; align-items: center; gap: 2px; padding: 0 6px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
 .dt-tab {
   background: none; border: none; border-bottom: 2px solid transparent;
@@ -47,7 +40,6 @@ body.dt-open.ui-hidden #content-area { bottom: var(--dt-h); }
 }
 .dt-dtab .dt-tab-badge { background: var(--accent); }
 
-/* ── ボタン ── */
 .dt-btn {
   width: 26px; height: 26px; flex-shrink: 0; border: none; border-radius: 6px; background: transparent;
   color: var(--muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
@@ -63,7 +55,6 @@ body.dt-open.ui-hidden #content-area { bottom: var(--dt-h); }
 .dt-txtbtn:hover { border-color: var(--accent); }
 .dt-txtbtn.primary { background: var(--accent); color: #111; border-color: var(--accent); font-weight: 600; }
 
-/* ── ペイン共通 ── */
 .dt-pane { flex: 1; min-height: 0; display: none; flex-direction: column; position: relative; }
 .dt-bar { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
 .dt-search {
@@ -76,7 +67,6 @@ body.dt-open.ui-hidden #content-area { bottom: var(--dt-h); }
 .dt-empty { padding: 18px 12px; text-align: center; color: var(--muted); }
 .dt-sub { padding: 6px 0 4px; font-size: 10.5px; color: var(--muted); }
 
-/* ── Console: チップ ── */
 .dt-chips { display: flex; align-items: center; gap: 4px; padding: 4px 8px; overflow-x: auto; flex-shrink: 0; border-bottom: 1px solid var(--border); scrollbar-width: none; }
 .dt-chips::-webkit-scrollbar { display: none; }
 .dt-chip-btn {
@@ -89,7 +79,6 @@ body.dt-open.ui-hidden #content-area { bottom: var(--dt-h); }
 .dt-chip-btn.lv-info:not(.off)  { color: var(--info); border-color: color-mix(in srgb, var(--info) 50%, var(--border)); }
 .dt-chip-btn.cat:not(.off) { border-color: var(--accent); }
 
-/* ── Console: ログ一覧 ── */
 .dt-list {
   flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden;
   font-family: 'Consolas','Monaco','Menlo',monospace; font-size: 11.5px; line-height: 1.5;
@@ -127,7 +116,6 @@ body.dt-open.ui-hidden #content-area { bottom: var(--dt-h); }
 .dt-url { word-break: break-all; }
 .dt-ms { color: var(--muted); margin-left: 8px; }
 
-/* 値の表示 */
 .dt-v.dt-string { color: var(--text); }
 .dt-v.dt-number, .dt-v.dt-bigint { color: #9aa7ff; }
 .dt-v.dt-boolean, .dt-v.dt-null, .dt-v.dt-undefined { color: #ff9e64; }
@@ -150,7 +138,6 @@ body.dt-open.ui-hidden #content-area { bottom: var(--dt-h); }
 .dt-pk.g { color: var(--muted); }
 .dt-pc { color: var(--muted); }
 
-/* REPL / フッタ */
 .dt-repl { display: flex; align-items: center; gap: 6px; padding: 3px 8px; border-top: 1px solid var(--border); flex-shrink: 0; background: var(--bg); }
 .dt-prompt { color: var(--accent); font-family: monospace; font-weight: 700; }
 .dt-repl input { flex: 1; background: none; border: none; outline: none; color: var(--text); font-family: 'Consolas','Monaco',monospace; font-size: 12px; padding: 4px 0; }
@@ -166,7 +153,6 @@ body.dt-open.ui-hidden #content-area { bottom: var(--dt-h); }
   background: var(--surface2); color: var(--text); padding: 3px 10px; font-size: 11px; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.35);
 }
 
-/* ── Elements ── */
 .dt-crumb { display: flex; align-items: center; gap: 2px; padding: 3px 8px; overflow-x: auto; white-space: nowrap; flex-shrink: 0; border-bottom: 1px solid var(--border); font-family: monospace; font-size: 10.5px; scrollbar-width: none; min-height: 22px; }
 .dt-crumb::-webkit-scrollbar { display: none; }
 .dt-crumb-i { color: var(--muted); cursor: pointer; padding: 1px 4px; border-radius: 3px; }
@@ -205,7 +191,6 @@ body.dt-open.ui-hidden #content-area { bottom: var(--dt-h); }
 .dt-line.selected .dt-rowmore { display: inline-flex; align-items: center; }
 .dt-rowmore:hover { color: var(--text); }
 
-/* 詳細パネル */
 .dt-detail { width: 260px; max-width: 50%; flex-shrink: 0; border-left: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
 .dt-dtabs { display: flex; overflow-x: auto; border-bottom: 1px solid var(--border); flex-shrink: 0; scrollbar-width: none; }
 .dt-dtabs::-webkit-scrollbar { display: none; }
@@ -233,7 +218,6 @@ body.dt-open.ui-hidden #content-area { bottom: var(--dt-h); }
 .dt-cfilter { width: 100%; border-color: var(--border); margin-bottom: 4px; }
 .dt-textedit { width: 100%; min-height: 90px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; font-family: inherit; font-size: 11.5px; padding: 6px; }
 
-/* Box モデル */
 .dt-box { padding: 6px 0; }
 .dt-bx { border: 1px dashed var(--border); border-radius: 4px; padding: 3px 6px; text-align: center; position: relative; font-size: 10.5px; }
 .dt-bx-l { position: absolute; left: 4px; top: 1px; font-size: 8.5px; text-transform: uppercase; color: var(--muted); }
@@ -247,7 +231,6 @@ body.dt-open.ui-hidden #content-area { bottom: var(--dt-h); }
 .dt-posgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; color: var(--muted); padding: 6px 2px; }
 .dt-mini .dt-row { padding-left: 4px; }
 
-/* コンテキストメニュー / モーダル */
 .dt-ctx { position: fixed; z-index: 600; display: none; min-width: 180px; padding: 4px 0; background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
 .dt-ctx-item { display: block; width: 100%; text-align: left; padding: 9px 16px; border: none; background: none; color: var(--text); font-size: 13px; cursor: pointer; }
 .dt-ctx-item:hover { background: var(--surface3, var(--surface)); }
@@ -258,7 +241,6 @@ body.dt-open.ui-hidden #content-area { bottom: var(--dt-h); }
 .dt-modal textarea { flex: 1; min-height: 120px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px; font-family: 'Consolas','Monaco',monospace; font-size: 12px; resize: none; }
 .dt-modal-acts { display: flex; justify-content: flex-end; gap: 8px; }
 
-/* ページ上のハイライト */
 .dt-hl {
   position: absolute; display: none; pointer-events: none; z-index: 50;
   background: rgba(111, 168, 220, .30); outline: 1px solid rgba(60, 120, 200, .95);
@@ -270,7 +252,6 @@ body.dt-open.ui-hidden #content-area { bottom: var(--dt-h); }
 }
 .dt-hl.label-below .dt-hl-label { bottom: auto; top: 100%; margin: 2px 0 0; }
 
-/* ── 狭い画面: 詳細パネルを下に積み、タッチ領域・16px入力・高さ上限を最適化 ── */
 @media (max-width: 640px) {
   #dt-panel {
     max-height: calc(100dvh - var(--bottom-bar-h, 56px) - var(--safe-bottom, 0px) - 48px);

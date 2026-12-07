@@ -5,11 +5,10 @@
 <title>Libreda</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 
-<!-- ── PWA: ホーム画面に追加 ──────────────────────────────── -->
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0e1117">
 <meta name="description" content="XR V1 エンジン搭載の高速プロキシブラウザ Libreda">
-<!-- iOS (Safari) 向け: スタンドアロン起動・アイコン -->
+
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -66,7 +65,6 @@ body.has-bg-image {
 
 nav, main, footer { position: relative; z-index: 2; }
 
-/* ナビ */
 nav {
   display: flex;
   flex-direction: column;
@@ -90,7 +88,7 @@ nav {
 .nav-row2 {
   display: none;
 }
-/* Userボタンをnavの外に固定配置（黒枠なし） */
+
 #account-nav-btn-wrap {
   position: fixed;
   top: calc(62px + var(--safe-top));
@@ -119,7 +117,6 @@ nav {
 }
 .nav-btn:hover { color: var(--text); background: var(--surface); }
 
-/* アカウントボタン */
 #account-nav-btn {
   display: flex; align-items: center; gap: 8px;
   padding: 5px 10px 5px 6px; border-radius: 20px;
@@ -137,7 +134,7 @@ nav {
   overflow: hidden; flex-shrink: 0;
 }
 .acct-avatar img { width: 100%; height: 100%; object-fit: cover; }
-/* デベロッパータグ（専用ユーザーのみ） */
+
 .dev-badge {
   display: inline-block; font-size: 10px; font-weight: 700; color: var(--text);
   background: var(--surface2); border: 1px solid var(--border);
@@ -145,7 +142,6 @@ nav {
   letter-spacing: 0.02em;
 }
 
-/* メイン */
 main {
   flex: 1; display: flex; flex-direction: column;
   align-items: center; justify-content: center;
@@ -162,7 +158,6 @@ main {
   color: var(--text); line-height: 1;
 }
 
-/* 検索 */
 .search-wrapper { width: 100%; max-width: 620px; }
 .search-input-row { position: relative; }
 .engine-btn {
@@ -208,7 +203,6 @@ main {
 }
 .engine-option.selected .engine-dot { background: #5b8fff; border-color: #5b8fff; }
 
-/* ショートカット */
 .shortcuts { display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; margin-top: 4px; max-width: 680px; }
 .shortcut-wrap { position: relative; display: flex; flex-direction: column; align-items: center; }
 .shortcut { display: flex; flex-direction: column; align-items: center; gap: 10px; cursor: pointer; text-decoration: none; width: 82px; }
@@ -268,7 +262,6 @@ main {
 }
 .sc-reset-btn:hover { color: var(--text); text-decoration: underline; }
 
-/* 検索エリア内タブ一覧 */
 .search-tabs {
   display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap;
 }
@@ -297,7 +290,6 @@ footer {
 }
 .footer-link:hover { color: var(--text); background: var(--surface); }
 
-/* ======= モーダル共通 ======= */
 .modal-backdrop {
   display: none; position: fixed; inset: 0; z-index: 1000;
   background: rgba(0,0,0,0.7); backdrop-filter: blur(4px);
@@ -334,7 +326,6 @@ footer {
 .modal-tab-content { display: none; }
 .modal-tab-content.active { display: block; }
 
-/* フォーム */
 .form-group { margin-bottom: 14px; }
 .form-label { font-size: 12px; color: var(--muted); margin-bottom: 6px; display: block; }
 .form-input {
@@ -365,7 +356,6 @@ footer {
 }
 .btn-danger:hover { background: rgba(255,68,68,0.12); }
 
-/* アバター選択 */
 .avatar-picker { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
 .avatar-preview {
   width: 56px; height: 56px; border-radius: 50%;
@@ -382,7 +372,6 @@ footer {
 }
 .avatar-upload-btn:hover { border-color: var(--border-hover); color: var(--text); }
 
-/* ======= アカウントドロップダウン ======= */
 #account-dropdown {
   display: none; position: fixed; top: 62px; right: 20px; z-index: 500;
   background: var(--surface2); border: 1px solid var(--border);
@@ -413,7 +402,6 @@ footer {
 .acct-dd-item.danger { color: #ff6b6b; }
 .acct-dd-item.danger:hover { background: rgba(255,68,68,0.1); color: #ff8888; }
 
-/* ======= 背景設定モーダル ======= */
 .bg-grid {
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px;
 }
@@ -441,7 +429,6 @@ footer {
 }
 .bg-upload-label:hover { border-color: var(--border-hover); color: var(--text); }
 
-/* ======= アカウント設定モーダル ======= */
 .setting-row {
   display: flex; align-items: center; justify-content: space-between;
   padding: 12px 0; border-bottom: 1px solid var(--border);
@@ -450,7 +437,6 @@ footer {
 .setting-label { font-size: 14px; color: var(--text); }
 .setting-desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
 
-/* ── 埋め込みブラウザ オーバーレイ ─────────────────────────── */
 #browser-overlay {
   position: fixed;
   inset: 0;
@@ -466,16 +452,15 @@ footer {
   display: block;
   background: var(--bg);
 }
-/* オーバーレイ表示中は背面のスクロールを止める */
+
 body.browser-open { overflow: hidden; }
 </style>
 <style>
-/* ======= スマホ版デザイン改善（Mobile UX Overhaul） ======= */
 button, a, .shortcut, .engine-option, .acct-dd-item {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
-  /* iPadOS / iOS ホーム画面追加（PWA standalone）時のステータスバー被り防止 */
+
   :root { --safe-top: env(safe-area-inset-top, 0px); }
   @media (display-mode: standalone) {
     @supports (-webkit-touch-callout: none) {
@@ -513,7 +498,7 @@ button, a, .shortcut, .engine-option, .acct-dd-item {
     scrollbar-width: none;
   }
   .nav-links::-webkit-scrollbar { display: none; }
-  /* スマホ上部ナビはアイコン＋コンパクトラベルで横溢れゼロにする */
+
   .nav-btn {
     padding: 6px 9px;
     font-size: 12.5px;
@@ -539,7 +524,6 @@ button, a, .shortcut, .engine-option, .acct-dd-item {
   .logo-icon svg { width: 22px; height: 22px; }
   .logo-text { font-size: clamp(28px, 8.5vw, 38px); letter-spacing: -1.2px; }
 
-  /* 入力欄を16px以上にして、iOSでのフォーカス時の自動ズームを防ぐ */
   #searchInput, #address-input, .form-input { font-size: 16px !important; }
   .search-input {
     height: 50px;
@@ -547,7 +531,6 @@ button, a, .shortcut, .engine-option, .acct-dd-item {
     padding: 0 48px 0 46px;
   }
 
-  /* ショートカットを4列グリッドにして指で押しやすく整列 */
   .shortcuts {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -568,7 +551,6 @@ button, a, .shortcut, .engine-option, .acct-dd-item {
     font-size: 12px;
   }
 
-  /* フッターは背面の邪魔にならないよう整理 */
   footer {
     position: static;
     flex-direction: column;
@@ -577,7 +559,7 @@ button, a, .shortcut, .engine-option, .acct-dd-item {
     text-align: center;
     padding: 12px 12px calc(16px + env(safe-area-inset-bottom, 0px));
   }
-  /* モーダルが画面からはみ出さないように */
+
   .modal {
     width: 100% !important;
     max-width: calc(100vw - 24px);
@@ -587,7 +569,7 @@ button, a, .shortcut, .engine-option, .acct-dd-item {
   }
   .modal-backdrop { padding: 12px; }
   .bg-grid { grid-template-columns: repeat(2, 1fr); }
-  /* 検索エンジンのメニューが画面幅を超えないように */
+
   #engineMenu { max-width: calc(100vw - 24px); }
 }
 @media (max-width: 400px) {
@@ -599,7 +581,6 @@ button, a, .shortcut, .engine-option, .acct-dd-item {
 </head>
 <body>
 
-<!-- 背景レイヤー -->
 <div id="bg-layer"></div>
 <div id="bg-overlay"></div>
 
@@ -629,7 +610,6 @@ button, a, .shortcut, .engine-option, .acct-dd-item {
   </div>
 </nav>
 
-<!-- Userボタン（navの外・固定・黒枠なし） -->
 <div id="account-nav-btn-wrap">
   <button id="account-nav-btn" onclick="toggleAccountDropdown()">
     <div class="acct-avatar" id="nav-avatar">
@@ -639,7 +619,6 @@ button, a, .shortcut, .engine-option, .acct-dd-item {
   </button>
 </div>
 
-<!-- アカウントドロップダウン -->
 <div id="account-dropdown">
   <div class="acct-dd-header" id="dd-header">
     <div class="acct-dd-avatar" id="dd-avatar"></div>
@@ -710,7 +689,7 @@ button, a, .shortcut, .engine-option, .acct-dd-item {
       </svg>
     </button>
     </div>
-    <!-- タブ一覧 -->
+
     <div class="search-tabs" style="justify-content:flex-end;">
       <a class="search-tab-btn" href="/pages/browser.html" onclick="event.preventDefault(); openBrowser('/pages/browser.html');">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
@@ -730,7 +709,6 @@ button, a, .shortcut, .engine-option, .acct-dd-item {
   </div>
 </footer>
 
-<!-- ======= ログイン / 新規登録モーダル ======= -->
 <div class="modal-backdrop" id="account-modal" onclick="closeAccountModal(event)">
   <div class="modal" onclick="event.stopPropagation()">
     <button class="modal-close" onclick="closeAccountModal()">✕</button>
@@ -740,7 +718,6 @@ button, a, .shortcut, .engine-option, .acct-dd-item {
       <button class="modal-tab" onclick="switchAccountTab('register')">新規作成</button>
     </div>
 
-    <!-- ログインタブ -->
     <div class="modal-tab-content active" id="tab-login">
       <div class="form-group">
         <label class="form-label">ユーザー名</label>
@@ -754,7 +731,6 @@ button, a, .shortcut, .engine-option, .acct-dd-item {
       <button class="btn-primary" onclick="doLogin()" style="margin-top:12px">ログイン</button>
     </div>
 
-    <!-- 新規登録タブ -->
     <div class="modal-tab-content" id="tab-register">
       <div class="avatar-picker">
         <div class="avatar-preview" id="reg-avatar-preview">?</div>
@@ -785,7 +761,6 @@ button, a, .shortcut, .engine-option, .acct-dd-item {
   </div>
 </div>
 
-<!-- ======= 背景設定モーダル ======= -->
 <div class="modal-backdrop" id="bg-modal" onclick="closeBgModal(event)">
   <div class="modal" onclick="event.stopPropagation()" style="width:460px">
     <button class="modal-close" onclick="closeBgModal()">✕</button>
@@ -805,7 +780,6 @@ button, a, .shortcut, .engine-option, .acct-dd-item {
   </div>
 </div>
 
-<!-- ======= アカウント設定モーダル ======= -->
 <div class="modal-backdrop" id="acct-settings-modal" onclick="closeAccountSettingsModal(event)">
   <div class="modal" onclick="event.stopPropagation()">
     <button class="modal-close" onclick="closeAccountSettingsModal()">✕</button>
@@ -841,9 +815,7 @@ button, a, .shortcut, .engine-option, .acct-dd-item {
   </div>
 </div>
 
-
 <script>
-// ===== 検索エンジン =====
 const ENGINES = {
   google:     { url: q => 'https://google.com/search?q='+encodeURIComponent(q),     ph: 'Search Google or type URL',     icon: `<svg width="20" height="20" viewBox="0 0 48 48"><path fill="#4285F4" d="M44.5 20H24v8.5h11.8C34.2 33.3 29.6 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.7 1.1 7.8 2.9l6-6C34.3 6.5 29.4 4.5 24 4.5 12.7 4.5 3.5 13.7 3.5 25S12.7 45.5 24 45.5c11 0 20-8 20-20.5 0-1.4-.1-2.7-.5-5z"/><path fill="#34A853" d="M6.3 15.7l7 5.1C15.1 17.2 19.2 14 24 14c3 0 5.7 1.1 7.8 2.9l6-6C34.3 6.5 29.4 4.5 24 4.5c-7.6 0-14.2 4.4-17.7 11.2z"/><path fill="#FBBC05" d="M24 45.5c5.3 0 10.1-1.8 13.8-4.8l-6.4-5.4C29.4 37.1 26.8 38 24 38c-5.5 0-10.2-3.6-11.9-8.6l-7 5.4C8.5 41.4 15.6 45.5 24 45.5z"/><path fill="#EA4335" d="M44.5 20H24v8.5h11.8c-.8 2.2-2.3 4.1-4.3 5.4l6.4 5.4C41.7 36.2 44.5 31 44.5 25c0-1.4-.1-2.7-.5-5z"/></svg>` },
   bing:       { url: q => 'https://bing.com/search?q='+encodeURIComponent(q),       ph: 'Search Bing or type URL',       icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="#0078D4"><path d="M5 2l4 1.4v13.8l4.6-2.6L9 12.4 13 6l6 8-7.5 4.3L5 20V2z"/></svg>` },
@@ -888,7 +860,7 @@ function doSearch(ev) {
 }
 function goTo(url, ev) { ev.preventDefault(); navigate(url); }
 function navigate(url) {
-  // ページ遷移せず、ブラウザUI(go.html)を全画面オーバーレイとして埋め込む（XR V1 専用）。
+
   const open = () => {
     try { sessionStorage.setItem('xrInitialUrl', url); } catch {}
     openBrowser('/pages/browser.html');
@@ -902,20 +874,17 @@ function navigate(url) {
   }
 }
 
-// ───── 埋め込みブラウザ（オーバーレイ）─────────────────────────
-// go.html を iframe で全画面表示することで、URL を .com に保ったまま
-// プロキシブラウザを利用できるようにする。
 function openBrowser(src) {
   const overlay = document.getElementById('browser-overlay');
   const frame   = document.getElementById('browser-frame');
   if (!overlay || !frame) { location.href = src; return; }
-  // まだ表示していなければ iframe をロード
+
   if (overlay.getAttribute('data-open') !== '1') {
     frame.src = src || '/pages/browser.html';
     overlay.setAttribute('data-open','1');
     overlay.classList.add('open');
     document.body.classList.add('browser-open');
-    // 戻るボタンでオーバーレイを閉じられるよう履歴に積む
+
     try { history.pushState({ tcBrowser: true }, '', location.href); } catch {}
   }
 }
@@ -926,15 +895,15 @@ function closeBrowser() {
   overlay.classList.remove('open');
   overlay.setAttribute('data-open','0');
   document.body.classList.remove('browser-open');
-  // iframe を空にしてリソース/音声などを停止
+
   if (frame) frame.src = 'about:blank';
 }
-// 埋め込み go.html からの「ホームに戻る」要求を受け取る
+
 window.addEventListener('message', (ev) => {
   if (ev.origin !== location.origin) return;
   const d = ev.data;
   if (d && d.type === 'tc-browser-close') {
-    // pushState 済みなら戻す（popstate 側で閉じる）。無ければ直接閉じる。
+
     const overlay = document.getElementById('browser-overlay');
     if (overlay && overlay.getAttribute('data-open') === '1' && history.state && history.state.tcBrowser) {
       history.back();
@@ -943,7 +912,7 @@ window.addEventListener('message', (ev) => {
     }
   }
 });
-// ブラウザの戻る操作でオーバーレイを閉じる
+
 window.addEventListener('popstate', () => {
   const overlay = document.getElementById('browser-overlay');
   if (overlay && overlay.getAttribute('data-open') === '1') {
@@ -951,7 +920,6 @@ window.addEventListener('popstate', () => {
   }
 });
 
-// ===== アカウント UI =====
 function renderAccountNav() {
   const user = TC_ACCOUNT.currentAccount();
   const navAvatar = document.getElementById('nav-avatar');
@@ -995,7 +963,6 @@ function closeAccountDropdown() {
   document.getElementById('account-dropdown').classList.remove('open');
 }
 
-// ===== ログイン / 新規登録モーダル =====
 function openAccountModal() {
   closeAccountDropdown();
   document.getElementById('account-modal').classList.add('open');
@@ -1050,7 +1017,6 @@ async function doLogout() {
   applyBgFromAccount();
 }
 
-// ===== アバター選択 =====
 function onAvatarChange(event, previewId, dataId) {
   const file = event.target.files[0];
   if (!file) return;
@@ -1064,7 +1030,6 @@ function onAvatarChange(event, previewId, dataId) {
   reader.readAsDataURL(file);
 }
 
-// ===== アカウント設定モーダル =====
 function openAccountSettingsModal() {
   const user = TC_ACCOUNT.currentAccount();
   if (!user) return;
@@ -1088,7 +1053,7 @@ async function saveAccountSettings() {
   const fields = { icon: newIcon };
   if (newPass) {
     if (newPass.length < 6) { err.textContent = 'パスワードは6文字以上にしてください'; return; }
-    // パスワードはサーバーで scrypt ハッシュ化される（平文のまま送る・HTTPS 前提）
+
     fields.password = newPass;
   }
   await TC_ACCOUNT.updateAccount(fields);
@@ -1108,8 +1073,6 @@ async function confirmDeleteAccount() {
   } catch(e) { alert(e.message); }
 }
 
-// ===== 背景モーダル =====
-// プリセット背景（Unsplash 小さいサムネ）
 const BG_PRESETS = [
   { label: 'なし', value: null },
   { label: '宇宙', value: 'https://images.unsplash.com/photo-1506318137071-a8e063b4bec0?w=1920&q=80' },
@@ -1127,7 +1090,7 @@ const BG_THUMBS = [
   'https://images.unsplash.com/photo-1477959858617-67f85cf4f1df?w=200&q=60',
 ];
 
-let _pendingBg = undefined; // undefined = 未変更
+let _pendingBg = undefined;
 
 function openBgModal() {
   _pendingBg = undefined;
@@ -1165,7 +1128,7 @@ function onBgUpload(event) {
   const reader = new FileReader();
   reader.onload = e => {
     _pendingBg = e.target.result;
-    // カスタム画像をグリッドに追加
+
     const grid = document.getElementById('bg-presets');
     let custom = grid.querySelector('.bg-custom');
     if (!custom) {
@@ -1203,7 +1166,6 @@ function applyBgFromAccount() {
   }
 }
 
-// ===== バージョンバッジ（readme.md の更新履歴先頭から取得）=====
 async function loadVersionBadge() {
   const el = document.getElementById('version-badge');
   if (!el) return;
@@ -1216,9 +1178,6 @@ async function loadVersionBadge() {
   }
 }
 
-// ===== PWA: サービスワーカー登録 + インストール導線 =====
-// プロキシ用 XR V1 SW(/xr1/sw.js, scope:/xr1-service/) とは別に、アプリシェル用の
-// PWA-SW(/pwa-sw.js, scope:/) を登録して「ホーム画面に追加」を成立させる。
 function initPWA() {
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
@@ -1226,11 +1185,8 @@ function initPWA() {
     });
   }
 
-  // 「ホームに追加」ボタンは v2.2.0 で削除。
-  // ブラウザメニューからの PWA インストールは pwa-sw.js の登録で引き続き可能。
 }
 
-// ===== カスタムショートカット =====
 let _editingShortcutId = null;
 
 function renderHomeShortcuts() {
@@ -1355,13 +1311,12 @@ window.addEventListener('storage', (ev) => {
   if (ev.key === 'libreda_shortcuts') renderHomeShortcuts();
 });
 
-// ===== 初期化 =====
 (async () => {
   renderHomeShortcuts();
   initPWA();
   loadVersionBadge();
   await TC_ACCOUNT.restoreSession();
-  // v2.2.0修正: セッション復元前に適用すると既定値のままになるため、復元後に再適用する
+
   current = validEngine(TC_ACCOUNT.getEngine() || localStorage.getItem('searchengine') || 'duckduckgo');
   applyEngine(current, false);
   renderAccountNav();
@@ -1369,7 +1324,6 @@ window.addEventListener('storage', (ev) => {
 })();
 </script>
 
-<!-- ======= ショートカット編集モーダル ======= -->
 <div class="modal-backdrop" id="shortcut-modal" onclick="closeShortcutModal(event)">
   <div class="modal-box" style="max-width:380px;">
     <button type="button" class="modal-close" onclick="closeShortcutModal()" aria-label="閉じる">
@@ -1400,7 +1354,6 @@ window.addEventListener('storage', (ev) => {
   </div>
 </div>
 
-<!-- ======= 埋め込みブラウザ オーバーレイ ======= -->
 <div id="browser-overlay" data-open="0" aria-hidden="true">
   <iframe id="browser-frame"
           title="Libreda Browser"

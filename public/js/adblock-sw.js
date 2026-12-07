@@ -1,14 +1,3 @@
-/* =====================================================================
-   Libreda V1 広告ブロック: Service Worker 側
-   従来の広告ブロックはページ読み込み後にDOMを隠すだけで、広告の通信も
-   スクリプト実行も止められなかった（読み込み後1.5秒/4秒で走査していたため
-   表示済み広告・ポップアップ・追跡が残った）。
-   ここではプロキシのService Worker内で
-     1) 広告URLへのリクエストをネットワークに出す前に遮断
-     2) HTMLの先頭に非表示CSSを注入（描画前から広告枠を隠す）
-   を行う。ON/OFFはページからpostMessageで受け取りCache Storageに保存する。
-   読み込み順: adblock-rules.js → このファイル
-   ===================================================================== */
 (function () {
   var CACHE = 'tc-ext-v1', KEY = '/__tc_adblock', ALLOW_KEY = '/__tc_adblock_allow';
   var enabled = true, disabledHosts = [], loaded = false;
@@ -80,14 +69,8 @@
     } catch (e) { return null; }
   }
 
-  /* YouTube 系ページ（および YouTube 系ホスト宛て）の通信は遮断しない。
-     YouTube の再生スクリプトは googleads.g.doubleclick.net/pagead/id などを必ず取得し、
-     それが遮断(204 即応答)されると広告ブロックと判定して SABR 配信を絞る。
-     その結果、再生開始から約30秒でメディアデータが 107 バイトの空応答になり、
-     先読みバッファが尽きる 59〜60 秒で再生が止まる（全通信は 200 のまま）。
-     YouTube 自身の広告は SABR 配信内で来るため、ここで遮断する意味もない。 */
   var YT_HOST_RE = /(^|\.)(youtube\.com|youtube-nocookie\.com|youtu\.be|googlevideo\.com|ytimg\.com|ggpht\.com)$/i;
-  // Cloudflare Turnstile / Challenge・Google認証・主要CAPTCHAは広告ブロック対象外にする
+
   var CHALLENGE_AUTH_RE = /(^|\.)(challenges\.cloudflare\.com|accounts\.google\.com|recaptcha\.net|hcaptcha\.com)$/i;
   function isChallengeOrAuth(url) {
     try {
@@ -106,7 +89,7 @@
       return isYoutubeHost(decodeTarget(url, cfg));
     } catch (e) { return false; }
   }
-  // リファラが付かない要求（実機の iPad で確認）は、要求元ページの URL で判定する
+
   async function fromYoutubePage(event, cfg) {
     if (isYoutubePageUrl(event.request.referrer, cfg)) return true;
     try {
@@ -143,17 +126,13 @@
     return tag + html;
   }
 
-  /* wrap(event, run, cfg)
-       run: 元のプロキシ処理を実行して Response を返す関数
-       cfg: { prefix, decodeUrl } */
   async function wrap(event, run, cfg) {
     if (!loaded) await load();
     if (!enabled || !self.TC_AD_RULES) return run();
     var req = event.request, dest = req.destination;
     var inProxy = req.url.indexOf(self.location.origin + cfg.prefix) === 0;
     if (inProxy) {
-      // 最上位のタブ遷移(アプリ画面が親)は遮断しない。ページ内の子リクエストと
-      // 広告iframe(referrerpolicy="no-referrer" 等でリファラが空の場合を含む)を遮断する。
+
       var ref = req.referrer || '';
       var refInProxy = ref.indexOf(self.location.origin + cfg.prefix) === 0;
       var refIsApp = ref.indexOf(self.location.origin + '/pages/') === 0 || ref.indexOf(self.location.origin + '/worksheets/') === 0;
@@ -170,7 +149,7 @@
     }
     var res = await run();
     try {
-      // YouTube・認証/チャレンジ系・サイト別許可リストのページには非表示CSSを入れない
+
       var pageTarget = inProxy ? decodeTarget(req.url, cfg) : null;
       if (inProxy && (dest === 'document' || dest === 'iframe' || dest === 'frame') && res && res.status === 200 && isHtml(res) &&
           !isYoutubeHost(pageTarget) && !isChallengeOrAuth(pageTarget) && !hostDisabled(pageTarget)) {

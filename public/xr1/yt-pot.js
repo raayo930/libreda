@@ -1,7 +1,3 @@
-/* Libreda V1: YouTube の再生トークン（PO トークン）をサーバー発行のものへ載せ替える（Service Worker 側）
-   プロキシ配下のページが発行したトークンは動画サーバーに有効と認められず、60 秒で配信が止まる
-   （理由は /yt-pot.js 参照）。動画データの要求(SABR)に入っているトークンを、サーバーが動画 ID に
-   束縛して発行したものへ差し替える。動画 ID が分からない・発行できないときは要求を変えない。 */
 (function () {
   'use strict';
 
@@ -14,11 +10,11 @@
   var RETRY_MS = 30 * 1000;
   var FETCH_TIMEOUT_MS = 8000;
   var MAX_ENTRIES = 200;
-  // 動画 ID 束縛のトークンは 90 バイト前後。これより長いものは別の値（訪問者データ等）に束縛されている
+
   var MAX_VIDEO_BOUND_TOKEN = 110;
 
-  var cpnToVideo = new Map(); // 再生ごとの ID(cpn) -> 動画 ID
-  var tokens = new Map();     // 動画 ID -> { promise, at }
+  var cpnToVideo = new Map();
+  var tokens = new Map();
 
   function put(map, key, value) {
     map.delete(key);
@@ -33,7 +29,6 @@
     if (cpn && ID_RE.test(videoId)) put(cpnToVideo, cpn, videoId);
   }
 
-  // YouTube 宛ての通信から「再生ごとの ID -> 動画 ID」を覚える
   function learn(request, remote) {
     try {
       if (!YT_RE.test(remote)) return;
@@ -92,7 +87,6 @@
     });
   }
 
-  // 失敗は null（短時間だけ覚えて、毎回の要求を待たせない）
   function getToken(videoId) {
     var hit = tokens.get(videoId);
     if (hit && Date.now() - hit.at < (hit.failed ? RETRY_MS : TOKEN_TTL_MS)) return hit.promise;
@@ -105,7 +99,6 @@
     return entry.promise;
   }
 
-  /* ── protobuf の最小限の読み書き ── */
   function readVarint(buf, pos) {
     var v = 0, s = 1, c;
     do {
@@ -122,7 +115,7 @@
     out.push(v);
     return out;
   }
-  // 最上位のフィールドを [番号, ワイヤ型, 開始, 値の開始, 終了] で列挙する。壊れていたら null。
+
   function scan(buf) {
     var out = [], p = 0;
     while (p < buf.length) {
@@ -155,7 +148,6 @@
     return null;
   }
 
-  // VideoPlaybackAbrRequest.streamer_context(19).po_token(2) を差し替える。対象外なら null。
   function replacePoToken(buf, token) {
     var top = scan(buf);
     var ctx = top && find(top, 19);
@@ -191,15 +183,13 @@
       credentials: request.credentials,
       signal: request.signal,
     };
-    // 上流へ送る Referer の元になるので引き継ぐ
+
     if (request.referrer && request.referrer.indexOf(self.location.origin) === 0) init.referrer = request.referrer;
     return { request: new Request(request.url, init), note: 'srv=ok' };
   }
 
   self.TCYtPot = {
-    /* 動画データの要求なら、トークンを載せ替えた Request を作る。
-       戻り値: 対象外は null。対象なら Promise<{ request, note }>（request は載せ替えできなかったら null、
-       note は診断ログ用: srv=ok / noid(動画 ID 不明) / fail(発行失敗) / skip(載せ替え対象外) / err）。 */
+
     prepare: function (event, remote) {
       learn(event.request, remote);
       if (event.request.method !== 'POST' || !VP_RE.test(remote)) return null;

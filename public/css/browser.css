@@ -1,6 +1,5 @@
-/* ======= CSS Variables (Dark Theme – default) ======= */
 :root {
-  --tab-strip-h: 40px; /* タブストリップの高さ */
+  --tab-strip-h: 40px;
   --bar-h: 56px;
   --bg: #202124;
   --surface: #2a2b2e;
@@ -21,14 +20,14 @@
   --bottom-bar-h: 56px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  /* タブストリップ用 */
+
   --ts-bg: #1a1b1e;
   --ts-tab-bg: #35363a;
   --ts-tab-active: #202124;
   --ts-tab-text: #9aa0a6;
   --ts-tab-active-text: #e8eaed;
   --ts-border: #3c3d42;
-  /* アドレスバー */
+
   --nav-bg: #2a2b2e;
   --nav-border: #3c3d42;
   --addr-bg: #35363a;
@@ -38,7 +37,6 @@
   --nav-btn-hover-bg: rgba(255,255,255,0.08);
 }
 
-/* ======= Light theme ======= */
 [data-theme="light"] {
   --bg: #f3f4f8;
   --surface: #ffffff;
@@ -68,7 +66,6 @@
   --nav-btn-hover-bg: rgba(60,60,67,0.08);
 }
 
-/* ======= Reset ======= */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 html, body {
@@ -81,7 +78,6 @@ html, body {
   line-height: 1.4;
 }
 
-/* iPadOS / iOS ホーム画面追加（PWA standalone）時にステータスバーと上部UIが被るのを防止 */
 @media (display-mode: standalone) {
   @supports (-webkit-touch-callout: none) {
     :root {
@@ -93,7 +89,6 @@ html.is-ios-standalone {
   --safe-top: max(env(safe-area-inset-top, 0px), 24px);
 }
 
-/* ======= Tab Strip (上部タブバー) ======= */
 #tab-strip {
   position: fixed;
   top: 0; left: 0; right: 0;
@@ -152,7 +147,7 @@ body.ui-hidden #tab-strip { display: none; }
   color: var(--ts-tab-active-text);
   border-color: var(--ts-border);
   font-weight: 600;
-  /* アクティブタブの上端にアクセントバー（どのタブを見ているか一目で分かるように） */
+
   box-shadow: inset 0 2px 0 0 var(--accent);
   z-index: 1;
 }
@@ -166,9 +161,7 @@ body.ui-hidden #tab-strip { display: none; }
   font-size: 12px;
   min-width: 0;
 }
-/* 閉じるボタン：常に見える状態にして「押せる場所」を分かりやすくする。
-   （従来は hover するまで透明だったため、スマホでは押した覚えのない
-    タブが閉じたり、逆に閉じるボタンを見つけられなかった） */
+
 .strip-tab-close {
   width: 20px; height: 20px;
   border-radius: 50%; border: none; background: transparent;
@@ -195,7 +188,6 @@ body.ui-hidden #tab-strip { display: none; }
 }
 #tab-strip-new-btn:hover { color: var(--text); background: var(--surface2); }
 
-/* ======= Tab Bar (互換・非表示) ======= */
 #tab-bar {
   position: fixed;
   top: 0; left: 0; right: 0;
@@ -213,7 +205,6 @@ body.ui-hidden #tab-strip { display: none; }
 }
 #tab-bar::-webkit-scrollbar { display: none; }
 
-/* タブは下のモーダルで表示 */
 .tab {
   display: flex;
   align-items: center;
@@ -281,7 +272,6 @@ body.ui-hidden #tab-strip { display: none; }
 }
 #new-tab-btn:hover { background: var(--surface2); color: var(--text); border-color: var(--muted); }
 
-/* ======= Navigation Bar (theme-aware) ======= */
 #bottom-nav {
   position: fixed;
   bottom: 0; left: 0; right: 0;
@@ -297,11 +287,9 @@ body.ui-hidden #tab-strip { display: none; }
 }
 body.ui-hidden #bottom-nav { display: none; }
 
-/* アドレスバー（中央・ピル型） */
 #address-bar-center {
   flex: 1;
-  /* min-width:auto のままだとアドレスバーが縮まず、狭い画面で
-     右側のボタンが画面外にはみ出して押せなくなる。 */
+
   min-width: 0;
   margin: 0 6px;
   height: 40px;
@@ -337,7 +325,6 @@ body.ui-hidden #bottom-nav { display: none; }
 #address-input::placeholder { color: var(--addr-placeholder); }
 #address-input:focus { text-align: left; }
 
-/* ナビゲーションボタン（テーマ対応） */
 .bottom-nav-btn {
   width: 30px;
   height: 30px;
@@ -358,21 +345,19 @@ body.ui-hidden #bottom-nav { display: none; }
 .bottom-nav-btn:disabled { color: var(--border); cursor: default; }
 .bottom-nav-btn:disabled:hover { background: transparent; color: var(--border); }
 
-/* ======= Address Bar (旧・非表示) ======= */
 #nav-bar {
   position: fixed;
   top: 0; left: 0; right: 0;
   height: 0;
   background: var(--surface);
   border-bottom: none;
-  display: none; /* 下部バーに移動 */
+  display: none;
   align-items: center;
   gap: 3px;
   padding: 0 6px;
   z-index: 100;
 }
 
-/* ======= Content Area ======= */
 #content-area {
   position: fixed;
   top: var(--tab-strip-h);
@@ -381,7 +366,7 @@ body.ui-hidden #bottom-nav { display: none; }
   background: var(--bg);
   overflow: hidden;
 }
-/* UI非表示時はコンテンツ全画面 */
+
 body.ui-hidden #content-area {
   top: 0;
   bottom: 0;
@@ -405,7 +390,6 @@ body.ui-hidden #content-area {
   background: #fff;
 }
 
-/* ======= New Tab Page (Chrome Mobile style) ======= */
 .newtab-page {
   --nt-bg: #202124;
   --nt-surface: #2a2b2e;
@@ -428,7 +412,6 @@ body.ui-hidden #content-area {
   overflow-y: auto;
 }
 
-/* ロゴ：Google風（小さめ） */
 .nt-logo {
   display: flex;
   flex-direction: column;
@@ -452,7 +435,6 @@ body.ui-hidden #content-area {
   line-height: 1;
 }
 
-/* 検索バー（Chrome Mobile風・丸いピル型） */
 .nt-search-wrapper {
   width: 100%;
   max-width: 560px;
@@ -508,7 +490,6 @@ body.ui-hidden #content-area {
 }
 .nt-search-submit:hover { background: var(--nt-border-hover); color: var(--nt-text); }
 
-/* エンジン選択メニュー */
 .nt-engine-menu {
   display: none;
   position: absolute;
@@ -543,7 +524,6 @@ body.ui-hidden #content-area {
   border-color: var(--nt-accent);
 }
 
-/* ショートカット（中央揃えフレックス） */
 .nt-shortcuts {
   display: flex;
   flex-wrap: wrap;
@@ -579,7 +559,6 @@ body.ui-hidden #content-area {
 }
 .nt-shortcut-icon img { width: 28px; height: 28px; object-fit: contain; border-radius: 6px; }
 
-/* 「New」ショートカット用プラスアイコン */
 .nt-shortcut-icon--new {
   font-size: 24px;
   color: var(--nt-muted);
@@ -598,7 +577,6 @@ body.ui-hidden #content-area {
 }
 .nt-shortcut:hover .nt-shortcut-label { color: var(--nt-text); }
 
-/* ======= Show UI Button ======= */
 #show-ui-btn {
   position: fixed;
   bottom: calc(var(--bottom-bar-h) + var(--safe-bottom) + 10px);
@@ -616,7 +594,6 @@ body.ui-hidden #content-area {
 #show-ui-btn:hover { background: var(--surface2); color: var(--text); }
 #show-ui-btn.visible { display: flex; }
 
-/* ======= Tabs Modal (Chrome Mobile タブ一覧) ======= */
 #tabs-modal {
   position: fixed;
   inset: 0;
@@ -676,7 +653,6 @@ body.ui-hidden #content-area {
   scrollbar-color: var(--border) transparent;
 }
 
-/* タブカード（Chrome Mobile風） */
 .tab-card {
   background: var(--surface2);
   border: 1px solid var(--border);
@@ -737,7 +713,6 @@ body.ui-hidden #content-area {
 }
 .tab-card-close:hover { background: var(--border); color: var(--text); }
 
-/* アクティブインジケーター */
 .tab-card-active-dot {
   position: absolute;
   top: 8px; right: 8px;
@@ -767,7 +742,6 @@ body.ui-hidden #content-area {
 }
 #tabs-modal-new-btn:hover { opacity: 0.9; }
 
-/* ======= More Options Panel ======= */
 #more-options-panel {
   position: fixed;
   bottom: calc(var(--bottom-bar-h) + var(--safe-bottom) + 8px);
@@ -814,12 +788,11 @@ body.ui-hidden #content-area {
 .zoom-btn:hover { background: var(--border); }
 #zoom-level-display { font-size: 13px; color: var(--text); min-width: 36px; text-align: center; }
 
-/* ======= Bookmark Panel ======= */
 #bookmark-panel {
   position: fixed;
   bottom: calc(var(--bottom-bar-h) + var(--safe-bottom) + 8px);
   right: 8px;
-  /* 狭い画面でもはみ出さない幅・高さにする */
+
   width: min(var(--panel-w), calc(100vw - 16px));
   max-height: min(480px, calc(100vh - var(--bottom-bar-h) - 24px));
   background: var(--surface2);
@@ -855,7 +828,7 @@ body.ui-hidden #content-area {
   content-visibility: auto; contain-intrinsic-size: 0 52px;
 }
 .bm-item:hover { background: var(--surface3); }
-/* アイコンの枠は常に確保しておく（読み込み失敗で行がずれないように） */
+
 .bm-favicon {
   position: relative; flex-shrink: 0;
   width: 18px; height: 18px;
@@ -875,7 +848,7 @@ body.ui-hidden #content-area {
   font-size: 11px; color: var(--text); opacity: 0.68; font-weight: 600;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-/* 削除ボタンは常時表示（hoverが無い端末でも見つけられるように） */
+
 .bm-item-del {
   display: flex; align-items: center; justify-content: center;
   width: 26px; height: 26px; flex-shrink: 0;
@@ -891,12 +864,11 @@ body.ui-hidden #content-area {
   font-size: 12.5px; color: var(--muted);
 }
 
-/* ======= History Panel ======= */
 #history-panel {
   position: fixed;
   bottom: calc(var(--bottom-bar-h) + var(--safe-bottom) + 8px);
   right: 8px;
-  /* 狭い画面でもはみ出さない幅・高さにする */
+
   width: min(var(--panel-w), calc(100vw - 16px));
   max-height: min(560px, calc(100vh - var(--bottom-bar-h) - 24px));
   background: var(--surface2);
@@ -939,7 +911,7 @@ body.ui-hidden #content-area {
   padding: 10px 12px; border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
-/* 検索欄は「入力できる場所」と分かるように枠と背景を付ける */
+
 .hist-search-field {
   display: flex; align-items: center; gap: 8px;
   height: 36px; padding: 0 12px;
@@ -969,7 +941,7 @@ body.ui-hidden #content-area {
   flex: 1; overflow-y: auto; padding: 2px 0 6px;
   scrollbar-width: thin; scrollbar-color: var(--border) transparent;
 }
-/* 日付の見出しはスクロールしても上に残す */
+
 .hist-group-label {
   position: sticky; top: 0; z-index: 1;
   display: flex; align-items: center; gap: 8px;
@@ -990,7 +962,7 @@ body.ui-hidden #content-area {
   content-visibility: auto; contain-intrinsic-size: 0 54px;
 }
 .hist-item:hover { background: var(--surface3); }
-/* アイコンの枠は常に確保しておく（読み込み失敗で行がずれないように） */
+
 .hist-favicon {
   position: relative; flex-shrink: 0;
   width: 18px; height: 18px;
@@ -1020,7 +992,7 @@ body.ui-hidden #content-area {
   min-width: 36px; text-align: right;
   font-variant-numeric: tabular-nums;
 }
-/* 削除ボタンは常時表示（hoverが無い端末でも見つけられるように） */
+
 .hist-item-del {
   display: flex; align-items: center; justify-content: center;
   width: 26px; height: 26px; flex-shrink: 0;
@@ -1036,7 +1008,6 @@ body.ui-hidden #content-area {
   font-size: 12.5px; color: var(--muted);
 }
 
-/* ======= Log Panel ======= */
 #log-panel {
   position: fixed; bottom: calc(var(--bottom-bar-h) + var(--safe-bottom)); left: 0; right: 0;
   height: 200px;
@@ -1127,7 +1098,6 @@ body.ui-hidden #content-area {
   display: flex; align-items: center; gap: 8px;
 }
 
-/* ======= Elements Inspector Panel ======= */
 #elements-panel {
   position: fixed; bottom: calc(var(--bottom-bar-h) + var(--safe-bottom)); left: 0; right: 0;
   height: 260px;
@@ -1210,7 +1180,6 @@ body.ui-hidden #content-area {
 }
 .elem-ctx-item:hover { background: var(--surface3); }
 
-/* ======= Zoom popup ======= */
 #zoom-popup {
   position: fixed; bottom: calc(var(--bottom-bar-h) + var(--safe-bottom) + 50px); right: 12px;
   background: var(--surface2); border: 1px solid var(--border);
@@ -1220,7 +1189,6 @@ body.ui-hidden #content-area {
 }
 #zoom-popup.open { display: block; }
 
-/* ======= Account Menu (go.html用) ======= */
 #go-account-menu {
   position: fixed;
   bottom: calc(var(--bottom-bar-h) + var(--safe-bottom) + 8px);
@@ -1235,19 +1203,16 @@ body.ui-hidden #content-area {
   display: none;
 }
 
-/* ======= Scrollbars ======= */
 ::-webkit-scrollbar { width: 4px; height: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
 ::selection { background: rgba(138,180,248,0.3); color: var(--text); }
 
-/* ======= Loading Overlay ======= */
 #tc-loading-overlay {
   font-family: var(--font);
 }
 
-/* ======= 古いナビゲーションボタンを再定義 ======= */
 .nav-icon-btn {
   width: 32px; height: 32px;
   border-radius: 8px; border: none;
@@ -1286,7 +1251,6 @@ body.ui-hidden #content-area {
 }
 .addr-icon-btn:hover { background: var(--surface2); color: var(--text); }
 
-/* ======= iPad / Tablet tuning (Chrome app style) ======= */
 @media (min-width: 768px) {
   :root {
     --bottom-bar-h: 54px;
@@ -1305,8 +1269,7 @@ body.ui-hidden #content-area {
   #bottom-nav {
     top: var(--tab-strip-h);
     bottom: auto;
-    /* ここではバーが画面上部にあるので、下端のセーフエリア分は足さない
-       （足すと下部に余白ができ、コンテンツ開始位置もずれる） */
+
     height: var(--bottom-bar-h);
     border-top: none;
     border-bottom: 1px solid var(--nav-border);
@@ -1420,7 +1383,7 @@ body.ui-hidden #content-area {
     background: var(--surface2);
     border-color: var(--border);
     box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3);
-    /* 画面が低いときにパネルが下にはみ出して、下の項目を押せなくなるのを防ぐ */
+
     max-height: calc(100vh - var(--bottom-bar-h) - var(--tab-strip-h) - 24px);
     max-height: calc(100dvh - var(--bottom-bar-h) - var(--tab-strip-h) - 24px);
     overflow-y: auto;
@@ -1431,11 +1394,9 @@ body.ui-hidden #content-area {
     padding: 8px 0;
   }
 
-  /* 履歴パネルは内部（#history-list）に自前のスクロール領域があるため、
-     パネル全体はスクロールさせない */
   #history-panel {
     overflow: hidden;
-    /* PCではタイトルが読めるように少し広げる */
+
     width: min(360px, calc(100vw - 24px));
   }
 
@@ -1508,9 +1469,6 @@ body.ui-hidden #content-area {
   }
 }
 
-/* モバイルでは「その他」メニューのクイック行は出さない。
-   以前は後置の display:none が @media (min-width:768px) の display:grid を
-   打ち消していたため、PCでもクイック行が表示されなかった。 */
 @media (max-width: 767px) {
   .mo-quick-row { display: none; }
 }
@@ -1548,9 +1506,6 @@ body.ui-hidden #content-area {
   }
 }
 
-/* ======= ライトテーマ時のニュータブページ ======= */
-/* ニュータブページは配色を自前の変数で持っているため、
-   ライトテーマでも暗いままだと切り替えたときに浮いてしまう。 */
 [data-theme="light"] .newtab-page {
   --nt-bg: var(--bg);
   --nt-surface: #ffffff;
@@ -1562,10 +1517,6 @@ body.ui-hidden #content-area {
   --nt-accent: var(--accent);
 }
 
-/* ======= 狭い画面向けナビバー調整 ======= */
-/* 8個のボタン＋アドレスバーは幅390pxでは入りきらず、はみ出したボタンが
-   画面外に出て押せなくなっていた。重複している導線（⋯メニューからも
-   実行できるもの）を畳んで、アドレスバーとタップ領域を確保する。 */
 @media (max-width: 600px) {
   #bottom-nav {
     padding: 0 2px;
@@ -1575,13 +1526,11 @@ body.ui-hidden #content-area {
     margin: 0 4px;
     padding: 0 12px;
   }
-  /* ブックマーク追加は ⋯メニューの「このページをブックマーク」から実行可能 */
+
   #add-bookmark-btn { display: none; }
-  /* 共有ボタンは畳む（⋯メニューの「SNSに共有」から実行）。
-     拡張機能ボタンは1ボタンなので表示を維持し、パネルから各拡張機能をON/OFFする。 */
+
   #share-btn { display: none; }
-  /* 狭い画面でもタイトルが読めるように、タブは詰めすぎず横スクロールを許す
-     （3枚までは収まり、4枚以上はスワイプで移動できる） */
+
   .strip-tab {
     min-width: 104px;
     gap: 5px;
@@ -1594,7 +1543,7 @@ body.ui-hidden #content-area {
 }
 
 @media (max-width: 400px) {
-  /* ブックマーク一覧は ⋯メニューの Bookmarks から開ける */
+
   #bookmark-list-btn { display: none; }
   .bottom-nav-btn {
     width: 32px;
@@ -1602,15 +1551,9 @@ body.ui-hidden #content-area {
   }
 }
 
-
-/* ── 拡張機能ボタンエリア（v2.2.0）────────────────
-   Browserモードの下段ナビで、ブックマーク追加ボタンの左に配置。
-   今後のv2.2.0アップデートで拡張機能ボタンをJSから注入する。
-   空の間は display:none でレイアウトに影響させない。 */
 #ext-btn-area { display: flex; align-items: center; gap: 4px; }
 #ext-btn-area:empty { display: none; }
 
-/* ── 拡張機能一覧パネル（拡張機能ボタンから開く）──────── */
 #ext-panel, #cookie-panel {
   position: fixed;
   bottom: calc(var(--bottom-bar-h) + var(--safe-bottom) + 8px);
@@ -1646,7 +1589,7 @@ body.ui-hidden #content-area {
   padding: 1px 4px; border-radius: 4px;
   background: #1d9bf0; color: #fff;
 }
-/* iOS風トグルスイッチ */
+
 .ext-switch {
   position: relative; flex-shrink: 0;
   width: 36px; height: 20px;
@@ -1669,7 +1612,6 @@ body.ui-hidden #content-area {
   font-size: 11px; color: var(--muted); font-family: var(--font);
 }
 
-/* ======= Cookieパネル（v2.3.0） ======= */
 #cookie-panel { right: 8px; width: min(300px, calc(100vw - 16px)); }
 .ck-site { padding: 6px 16px 0; font-size: 14px; font-weight: 700; color: var(--text); font-family: var(--font); word-break: break-all; }
 .ck-count { padding: 0 16px 8px; font-size: 11px; color: var(--muted); font-family: var(--font); }
@@ -1678,13 +1620,11 @@ body.ui-hidden #content-area {
 .ck-seg button.on { background: #1d9bf0; color: #fff; }
 .ck-note { padding: 0 16px 6px; font-size: 11px; color: var(--muted); font-family: var(--font); min-height: 14px; }
 
-/* ======= スマートフォン操作性・表示最適化（Mobile UX Overhaul） ======= */
 button, a, .strip-tab, .bm-item, .hist-item, .mo-item, .ext-row, .nt-shortcut {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 
-/* ポップアップパネルの背面タップ用スrim（スマホ時のみ薄暗くして誤操作を防ぐ） */
 #mobile-panel-scrim {
   display: none;
   position: fixed;
@@ -1704,7 +1644,6 @@ button, a, .strip-tab, .bm-item, .hist-item, .mo-item, .ext-row, .nt-shortcut {
     --bottom-bar-h: 56px;
   }
 
-  /* ノッチ・セーフエリア対応（上部タブストリップ） */
   #tab-strip {
     height: calc(var(--tab-strip-h) + var(--safe-top));
     padding-top: var(--safe-top);
@@ -1718,7 +1657,6 @@ button, a, .strip-tab, .bm-item, .hist-item, .mo-item, .ext-row, .nt-shortcut {
     top: 0;
   }
 
-  /* タブのタップ領域と閉じるボタンの押しやすさ改善 */
   #tab-strip-list {
     padding: 5px 4px 0;
     gap: 4px;
@@ -1744,7 +1682,6 @@ button, a, .strip-tab, .bm-item, .hist-item, .mo-item, .ext-row, .nt-shortcut {
     width: 42px;
   }
 
-  /* 下部ナビゲーションバー：親指で押しやすい38pxターゲット＆整理された配置 */
   #bottom-nav {
     padding: 0 max(6px, env(safe-area-inset-right, 0px)) var(--safe-bottom) max(6px, env(safe-area-inset-left, 0px));
     gap: 2px;
@@ -1761,9 +1698,6 @@ button, a, .strip-tab, .bm-item, .hist-item, .mo-item, .ext-row, .nt-shortcut {
     transform: scale(0.94);
   }
 
-  /* スマホ下部バーは [戻る][進む][アドレスバー][拡張機能][⋯メニュー] に絞り、
-     更新・ホーム・ブックマーク・履歴・共有はすべて ⋯ メニューの上部クイックバーへ集約して
-     アドレスバーを広く見やすく保つ */
   #reload-btn,
   #home-btn,
   #share-btn,
@@ -1779,14 +1713,13 @@ button, a, .strip-tab, .bm-item, .hist-item, .mo-item, .ext-row, .nt-shortcut {
     padding: 0 14px;
     border-radius: 20px;
   }
-  /* iOS Safari フォーカス時の自動ズームを防止（16px必須） */
+
   #address-input,
   #history-search,
   .nt-search-input {
     font-size: 16px !important;
   }
 
-  /* スマホ用ボトムシート風ポップアップパネル（画面外はみ出し・スクロール不能の解消） */
   #more-options-panel,
   #bookmark-panel,
   #history-panel,
@@ -1809,7 +1742,6 @@ button, a, .strip-tab, .bm-item, .hist-item, .mo-item, .ext-row, .nt-shortcut {
     padding: 10px 0 8px;
   }
 
-  /* スマホでも ⋯ メニュー最上部にクイックアクション（更新・ホーム・ブックマーク・履歴）を表示 */
   .mo-quick-row {
     display: grid !important;
     grid-template-columns: repeat(4, 1fr);
@@ -1852,7 +1784,6 @@ button, a, .strip-tab, .bm-item, .hist-item, .mo-item, .ext-row, .nt-shortcut {
     font-size: 18px;
   }
 
-  /* パネル右上の閉じるボタン（スマホでも片手で閉じやすいように） */
   .panel-close-btn {
     width: 32px;
     height: 32px;
@@ -1868,7 +1799,6 @@ button, a, .strip-tab, .bm-item, .hist-item, .mo-item, .ext-row, .nt-shortcut {
   }
   .panel-close-btn:active { background: var(--border); color: var(--text); }
 
-  /* ブックマーク・履歴の行も指で押しやすい高さ・削除ボタンサイズへ拡大 */
   .bm-header,
   .hist-header {
     padding: 12px 12px 12px 18px;
@@ -1888,7 +1818,6 @@ button, a, .strip-tab, .bm-item, .hist-item, .mo-item, .ext-row, .nt-shortcut {
     height: 40px;
   }
 
-  /* 拡張機能パネルもスマホ画面幅に収める */
   #ext-panel {
     width: min(280px, calc(100vw - 16px));
     border-radius: 16px;
@@ -1897,7 +1826,6 @@ button, a, .strip-tab, .bm-item, .hist-item, .mo-item, .ext-row, .nt-shortcut {
     min-height: 48px;
   }
 
-  /* UI再表示ボタンはスマホで押しやすい42px */
   #show-ui-btn {
     width: 42px;
     height: 42px;
@@ -1936,7 +1864,6 @@ button, a, .strip-tab, .bm-item, .hist-item, .mo-item, .ext-row, .nt-shortcut {
   }
 }
 
-/* ======= Chrome-like UI Polish & Smooth Animations ======= */
 :root {
   --tc-ease: cubic-bezier(0.2, 0, 0, 1);
   --tc-ease-out: cubic-bezier(0, 0, 0.2, 1);
@@ -1944,7 +1871,6 @@ button, a, .strip-tab, .bm-item, .hist-item, .mo-item, .ext-row, .nt-shortcut {
   --tc-dur-med: 200ms;
 }
 
-/* トップ読み込みプログレスバー（Chrome風） */
 #tc-progress-bar {
   position: fixed;
   top: var(--tab-strip-h);
@@ -1962,7 +1888,6 @@ body.ui-hidden #tc-progress-bar {
   top: 0;
 }
 
-/* 再読み込みボタンのスピンアニメーション */
 @keyframes tcSpin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
@@ -1972,7 +1897,6 @@ body.ui-hidden #tc-progress-bar {
   color: var(--accent);
 }
 
-/* タブの滑らかな遷移 */
 .strip-tab {
   transition: background var(--tc-dur-fast) var(--tc-ease),
               color var(--tc-dur-fast) var(--tc-ease),
@@ -1995,7 +1919,6 @@ body.ui-hidden #tc-progress-bar {
   transform: scale(0.86);
 }
 
-/* ボタン・アドレスバーの滑らかなフィードバック */
 #tab-strip-new-btn,
 .bottom-nav-btn,
 .panel-close-btn,
@@ -2028,7 +1951,6 @@ body.ui-hidden #tc-progress-bar {
   box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--accent) 28%, transparent), 0 2px 10px rgba(0, 0, 0, 0.16);
 }
 
-/* タブ切り替え時の滑らかなフェード */
 @keyframes tcContentFade {
   from { opacity: 0.82; }
   to { opacity: 1; }
@@ -2037,7 +1959,6 @@ body.ui-hidden #tc-progress-bar {
   animation: tcContentFade 140ms var(--tc-ease-out);
 }
 
-/* フローティングパネルのChrome/iOS風スライド＆フェード＋ぼかし */
 @keyframes tcPanelIn {
   from { opacity: 0; transform: translateY(10px) scale(0.97); }
   to { opacity: 1; transform: translateY(0) scale(1); }
@@ -2063,7 +1984,6 @@ body.ui-hidden #tc-progress-bar {
   animation: tcFadeIn var(--tc-dur-fast) var(--tc-ease-out);
 }
 
-/* トグルスイッチ・メニュー項目の滑らかな遷移 */
 .ext-row,
 .mo-item,
 .bm-item,
@@ -2083,7 +2003,6 @@ body.ui-hidden #tc-progress-bar {
   transition: transform 200ms var(--tc-ease);
 }
 
-/* ニュータブ・ショートカットカードのホバーリフト */
 .nt-shortcut {
   transition: background var(--tc-dur-med) var(--tc-ease),
               transform var(--tc-dur-med) var(--tc-ease);
@@ -2104,7 +2023,6 @@ body.ui-hidden #tc-progress-bar {
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.24);
 }
 
-/* ナビゲーションバーの洗練された質感 */
 #bottom-nav {
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
@@ -2115,7 +2033,6 @@ body.ui-hidden #tc-progress-bar {
   -webkit-backdrop-filter: blur(14px);
 }
 
-/* 視差・アニメーション軽減設定への配慮 */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -2124,7 +2041,6 @@ body.ui-hidden #tc-progress-bar {
   }
 }
 
-/* ======= タブ復元ボタン・タブ内スピナー・ドラッグ並び替え ======= */
 #tab-strip-reopen-btn {
   width: 32px;
   height: var(--tab-strip-h);
@@ -2170,7 +2086,6 @@ body.ui-hidden #tc-progress-bar {
   box-shadow: inset 3px 0 0 0 var(--accent);
 }
 
-/* ======= アドレスバー内サイト設定ボタン＆パネル ======= */
 #site-info-btn {
   width: 26px;
   height: 26px;
@@ -2227,7 +2142,6 @@ body.ui-hidden #tc-progress-bar {
   margin-bottom: 6px;
 }
 
-/* ======= ページ内検索バー（Chrome風） ======= */
 #find-bar {
   position: fixed;
   top: calc(var(--tab-strip-h) + 8px);
@@ -2286,7 +2200,6 @@ body.ui-hidden #find-bar {
 .find-btn:hover { background: var(--surface3); color: var(--text); }
 .find-btn:active { transform: scale(0.9); }
 
-/* ======= Zen Minimal (Chrome Material You) Redesign — Beta Opt-in ([data-ui="beta"]) ======= */
 [data-ui="beta"] {
   --tab-strip-h: 40px;
   --top-bar-h: 48px;
@@ -2339,7 +2252,6 @@ body.ui-hidden #find-bar {
   --nav-btn-hover-bg: rgba(31, 31, 31, 0.07);
 }
 
-/* Chrome風タブストリップ（余計な装飾を排したシームレス接続） */
 [data-ui="beta"] #tab-strip {
   background: var(--ts-bg);
   border-bottom: none;
@@ -2386,7 +2298,6 @@ body.ui-hidden #find-bar {
   background: var(--nav-btn-hover-bg);
 }
 
-/* 進捗バー（ネオンや紫グラデーションを排した単色Chromeブルー） */
 [data-ui="beta"] #tc-progress-bar {
   height: 2px;
   background: var(--accent);
@@ -2394,14 +2305,12 @@ body.ui-hidden #find-bar {
   border-radius: 0;
 }
 
-/* ナビゲーションボタン（円形ホバー・実Chrome準拠） */
 [data-ui="beta"] .bottom-nav-btn {
   width: 32px;
   height: 32px;
   border-radius: 50%;
 }
 
-/* オムニボックス（Chrome Material You カプセル型・左揃え） */
 [data-ui="beta"] #address-bar-center {
   height: 34px;
   border-radius: 999px;
@@ -2434,7 +2343,6 @@ body.ui-hidden #find-bar {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
-/* ニュータブページ（ライト/ダーク両対応・余白重視のクリーン設計） */
 [data-ui="beta"] .newtab-page {
   --nt-bg: var(--bg);
   --nt-surface: var(--surface2);
@@ -2502,7 +2410,6 @@ body.ui-hidden #find-bar {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1) !important;
 }
 
-/* フローティングパネル（自然な紙質感・過度な影を抑える） */
 [data-ui="beta"] #ext-panel.open,
 [data-ui="beta"] #cookie-panel.open,
 [data-ui="beta"] #bookmark-panel.open,
@@ -2528,7 +2435,6 @@ body.ui-hidden #find-bar {
   box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
 }
 
-/* ======= Desktop / iPad横向き (768px+): Chrome準拠の上部ツールバー配置 ======= */
 @media (min-width: 768px) {
   [data-ui="beta"] #bottom-nav {
     top: calc(var(--tab-strip-h) + var(--safe-top));
@@ -2575,7 +2481,6 @@ body.ui-hidden #find-bar {
   }
 }
 
-/* ======= タブグループ & タブ単位ミュート（Libreda V1）======= */
 #tab-group-btn {
   display: inline-flex;
   align-items: center;
@@ -2801,7 +2706,6 @@ body.ui-hidden #find-bar {
 }
 .tg-create-btn:hover { background: var(--surface3); }
 
-/* ワークスペース内クイックアクション */
 .tg-cg-quick {
   margin-top: 8px;
   padding-top: 8px;
@@ -2829,7 +2733,6 @@ body.ui-hidden #find-bar {
   border-color: var(--accent);
 }
 
-/* Chrome 風インラインタブグループチップ */
 .cg-chip {
   display: inline-flex;
   align-items: center;
@@ -2877,7 +2780,6 @@ body.ui-hidden #find-bar {
   outline-offset: 1px;
 }
 
-/* グループ所属タブの Chrome 風ボトムカラーライン */
 .strip-tab.in-cg {
   position: relative;
 }
@@ -2893,7 +2795,6 @@ body.ui-hidden #find-bar {
   pointer-events: none;
 }
 
-/* Chrome タブグループ編集ポップオーバー */
 #cg-editor-popover {
   position: fixed;
   z-index: 4200;
@@ -2964,7 +2865,6 @@ body.ui-hidden #find-bar {
 .cg-ed-item:hover { background: var(--surface2); }
 .cg-ed-item.danger:hover { color: #f28b82; background: rgba(242, 139, 130, 0.12); }
 
-/* Chrome 風タブ右クリックメニュー */
 #tab-ctx-menu {
   position: fixed;
   z-index: 4300;
@@ -3014,7 +2914,6 @@ body.ui-hidden #find-bar {
   padding: 4px 9px 2px;
 }
 
-/* タブ単位ミュートボタン */
 .strip-tab-audio {
   width: 20px;
   height: 20px;
@@ -3045,7 +2944,6 @@ body.ui-hidden #find-bar {
   background: var(--surface3);
 }
 
-/* 新規タブ カスタムショートカット編集 */
 .nt-shortcut-wrap {
   position: relative;
   display: inline-flex;
@@ -3198,7 +3096,6 @@ body.ui-hidden #find-bar {
 }
 .nt-sc-reset-btn:hover { color: var(--text); text-decoration: underline; }
 
-/* ── タブ自動スリープ（メモリセーバー） ── */
 .strip-tab.is-sleeping {
   opacity: 0.62;
 }
@@ -3264,7 +3161,6 @@ body.ui-hidden #find-bar {
   justify-content: center;
 }
 
-/* ── 多言語ページ翻訳パネル ── */
 #translate-btn.is-translated {
   color: var(--accent, #8ab4f8);
 }
@@ -3355,7 +3251,6 @@ body.ui-hidden #find-bar {
   background: var(--surface);
 }
 
-/* ── サイト別カスタム CSS / JS パネル ── */
 #userscript-panel {
   width: min(360px, calc(100vw - 16px));
   max-height: min(560px, calc(100dvh - 80px));
@@ -3530,7 +3425,6 @@ body.ui-hidden #find-bar {
   }
 }
 
-/* ── 詳細メニュー（#more-options-panel）デザイン刷新 ── */
 #more-options-panel {
   width: 308px;
   padding: 8px 0 6px;

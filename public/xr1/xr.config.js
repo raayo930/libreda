@@ -1,6 +1,3 @@
-/*global Ultraviolet*/
-// XR V1 (UV V3ベース) 設定・互換パッチファイル
-// ページ(window) / Dedicated Worker / SharedWorker / Service Worker のすべてで共通して読み込まれる。
 (function () {
     const PREFIX = '/xr1-service/';
     const LEGACY_PREFIXES = ['/xr1-service/', '/service3/'];
@@ -36,7 +33,7 @@
         const extraQuery = qIdx >= 0 ? t.slice(qIdx) : '';
         if (qIdx >= 0) t = t.slice(0, qIdx);
         t = t.replace(/^\/+/, '');
-        // サブパスが付随した場合（例: <base64>/foo）に備えて先頭セグメントを取り出す
+
         const slashIdx = t.indexOf('/');
         const extraPath = slashIdx >= 0 ? t.slice(slashIdx) : '';
         if (slashIdx >= 0) t = t.slice(0, slashIdx);
@@ -86,7 +83,7 @@
                 break;
             }
         }
-        // 既に復号済みの URL が渡された場合はそのまま返す（空文字やゴミを返すと base に化けるため厳禁）
+
         if (/^(https?:|wss?:|about:|data:|blob:|mailto:|javascript:)/i.test(s)) {
             return s;
         }
@@ -110,7 +107,7 @@
         for (const p of LEGACY_PREFIXES) {
             const idx = s.indexOf(p);
             if (idx >= 0) {
-                // 同一オリジンまたは相対パスのプロキシURLのみ剥がす
+
                 const head = s.slice(0, idx);
                 if (!head || head === origin || /^https?:\/\/[^/]+$/i.test(head)) {
                     return s.slice(idx + p.length);
@@ -120,22 +117,10 @@
         return null;
     }
 
-    // ── BareClient パッチ（UV v3 内蔵 bare-mux v2.1.6 のバグ修正） ──
     function patchBareClientClass(BareClient) {
         if (!BareClient || BareClient.__xr1Patched) return;
         BareClient.__xr1Patched = true;
 
-        // UV v3 内蔵の createWebSocket(url, protocols=[], ...) は `new WebSocket(url, undefined)` が渡った際
-        // デフォルト引数が効くが、`null` や空文字列 `""` が第2引数に渡された際 `protocols = [""]` にしてしまい、
-        // サブプロトコル検証 `Z0("")` は true で通過し、そのまま空文字サブプロトコルでサーバーへ送って
-        // RFC 6455 違反エラーを起こすバグがある。また ArrayBufferView 以外の Blob 送信にも対応させる。
-        // 【POST が全て 500 になる問題の修正】
-        // UV 内蔵の BareClient#fetch は `new Request(url, init).body`（ReadableStream）を
-        // postMessage の transfer list に入れて bare-mux へ渡す。iPad / iPhone など
-        // ReadableStream を transfer できない WebKit 環境では DataCloneError で例外になり、
-        // Service Worker が 500 を返す（GET / HEAD はボディが無いので成功する）。
-        // → ボディを ArrayBuffer に実体化してから送る。リダイレクト追従で再送しても
-        //   detach されないよう、毎回コピーを渡す。
         const origFetch = BareClient.prototype.fetch;
         const REDIRECT_STATUS = [301, 302, 303, 307, 308];
         const NULL_BODY_STATUS = [101, 204, 205, 304];
@@ -147,7 +132,7 @@
                 try { target = new URL(req.url); } catch (e) { return origFetch.call(this, url, init); }
                 const method = String(req.method || 'GET').toUpperCase();
                 const worker = this && this.worker;
-                // blob: URL は元実装に任せる。ボディが無い場合も元実装で問題ない。
+
                 if (target.protocol.startsWith('blob:') || !worker || typeof worker.sendMessage !== 'function' ||
                     method === 'GET' || method === 'HEAD') {
                     return origFetch.call(this, url, init);
@@ -196,7 +181,7 @@
                 const bws = origCreateWS.call(this, url, normProtos, webSocketImpl, requestHeaders);
                 if (bws && !bws.__xr1PatchedSend) {
                     bws.__xr1PatchedSend = true;
-                    // barews の open イベント時に確定したサブプロトコルを保持できるよう補正
+
                     bws.addEventListener('open', () => {
                         if (typeof bws.protocols === 'string') {
                             bws.protocol = bws.protocols;
@@ -220,7 +205,6 @@
         }
     }
 
-    // ── Ultraviolet プロトタイプ互換パッチ（UV v3.2.10 既知バグの網羅修正） ──
     function patchUltravioletClass(UV) {
         if (!UV || UV.__xr1Patched) return;
         UV.__xr1Patched = true;
@@ -229,10 +213,6 @@
             patchBareClientClass(UV.BareClient);
         }
 
-        // 1) rewriteImport の引数順序バグ修正
-        //    UV v3 の dynamicImport は `__uv.rewriteImport(JSON.stringify(ctx.meta.url), expr)` を生成するが、
-        //    標準の rewriteImport(str, src) は第1引数を import 先、第2引数を base と解釈するため、
-        //    常に自分自身のスクリプト URL を import してしまい全動的 import() が壊れる（G123 / Vite / Next.js 等）。
         UV.prototype.rewriteImport = function (first, second, meta = this.meta) {
             let base = first;
             let spec = second;
@@ -246,12 +226,9 @@
             });
         };
 
-        // 2) rewriteUrl の二重エンコード防止 & 安全化
         UV.prototype.rewriteUrl = function (str, meta = this.meta) {
             if (str == null) return str;
-            // 別 realm（iframe 等）で作られた Request は UV の `instanceof Request` 判定をすり抜けてここへ来る。
-            // 文字列化すると "[object Request]" という URL になってしまうため、Request のまま返す
-            // （fetch / new Request はどちらも別 realm の Request をそのまま受け取れる）。
+
             if (typeof str === 'object' && Object.prototype.toString.call(str) === '[object Request]') return str;
             str = String(str).trim();
             if (!str) return str;
@@ -276,7 +253,6 @@
             const origin = (meta && meta.origin) || (this.meta && this.meta.origin) || (typeof location !== 'undefined' ? location.origin : '');
             const prefix = this.prefix || PREFIX;
 
-            // 既にプロキシ化済みの URL（/xr1-service/... または origin + /xr1-service/...）なら二重エンコードしない
             const already = extractEncodedPart(str, prefix, origin);
             if (already !== null) {
                 const dec = safeDecodeUrl(already);
@@ -295,9 +271,6 @@
             }
         };
 
-        // 3) sourceUrl の重大バグ修正（bare-mux が new Request(remoteUrl) -> req.url を読んだ際に
-        //    プロキシプレフィックスを持たない生の https://... URL を slice して空文字にし、
-        //    ページの meta.base へ化けさせて全サブリソースが壊れる問題の根本修正）
         UV.prototype.sourceUrl = function (str, meta = this.meta) {
             if (str == null) return str;
             str = String(str).trim();
@@ -323,7 +296,7 @@
 
             const decoded = this.decodeUrl(encodedPart);
             if (!decoded || decoded === 'about:blank') return 'about:blank';
-            // 絶対 URL の場合は meta.base を参照しない（meta.base -> location.href -> sourceUrl の無限再帰を防止）
+
             if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(decoded)) {
                 try { return new URL(decoded).href; } catch (e) { return decoded; }
             }
@@ -335,15 +308,11 @@
             }
         };
 
-        // 5) Ultraviolet インスタンス生成時のミドルウェア拡張:
-        //    - <script type="application/ld+json"> / importmap / speculationrules / template 等の非JSスクリプトを壊さない
-        //    - <meta http-equiv="refresh" content="0;url=..."> の自動リダイレクト先もプロキシ化する
-        //    - JS AST で `import.meta.url` を元のリモート URL に書き換える（Vite / Rollup / G123 必須）
         const origImplement = UV.prototype.implementUVMiddleware;
         UV.prototype.implementUVMiddleware = function () {
             const res = origImplement.apply(this, arguments);
             try {
-                // HTML <script> の type チェックを差し替え（JSON-LD 等を JS として再構築しない）
+
                 const htmlTextListeners = this.html.listeners('text');
                 this.html.removeAllListeners('text');
                 const jsTypes = new Set([
@@ -399,7 +368,6 @@
                     }
                 });
 
-                // JS: import.meta.url → 元のスクリプト URL に書き換え（Vite / G123 アセット解決必須）
                 this.js.on('MemberExpression', (node, data, type) => {
                     if (type !== 'rewrite') return;
                     if (
@@ -428,12 +396,6 @@
         };
     }
 
-    // ── Cookie ジャーの不具合修正 ──
-    // UV 標準の Cookie 処理には次の不具合があり、インスタンスごとに差し替える
-    // （`this.cookie` はコンストラクタの最後で代入されるので、prototype 側からは差し替えられない）。
-    // - 送信可否の判定が `hostname.endsWith("x.com")` で、ドット境界を見ない（x.com の Cookie が
-    //   netflix.com 等にも送られる）うえ、Path を見ない。
-    // - `Max-Age=0`（Expires 無し）の削除指示が無視され、値が空の Cookie が残り続ける。
     function cookieMatches(cookie, meta, js = false) {
         if (!cookie || !meta || !meta.url) return false;
         if (cookie.httpOnly && !!js) return false;
@@ -463,7 +425,6 @@
         return false;
     }
 
-    // Service Worker 内で毎回 IndexedDB を開き直すコストを抑えるための共有ハンドル＋短期キャッシュ
     const IN_SW = typeof ServiceWorkerGlobalScope !== 'undefined' && self instanceof ServiceWorkerGlobalScope;
     let swDbPromise = null;
     let swCookieCache = null;
@@ -550,7 +511,7 @@
             }
             return await loadPromise;
         };
-        // Set-Cookie ヘッダーを、DB へ書く時と同じ規則で Cookie 一覧へ反映した新しい一覧を返す
+
         jar.withSetCookies = (cookies, setCookieHeader, meta) => {
             const byId = new Map((cookies || []).map((c) => [c.id, c]));
             const now = Date.now();
@@ -567,28 +528,19 @@
         };
     }
 
-    // ── クライアント側（window および Web Worker 共通）追加パッチ ──
     function patchRuntimeEnvironment(globalScope) {
         if (!globalScope || globalScope.__xr1EnvPatched) return;
-        // Service Worker 自身（UVServiceWorker スコープ）には適用しない
+
         if (typeof ServiceWorkerGlobalScope !== 'undefined' && globalScope instanceof ServiceWorkerGlobalScope) return;
         globalScope.__xr1EnvPatched = true;
 
         const isWindow = typeof globalScope.window !== 'undefined' && !!globalScope.document;
 
-        // UV の handler は起動時に Navigator.prototype.serviceWorker を削除する。この config は handler より
-        // 先に読み込まれるので、Service Worker からの通知を受けるために実物をここで確保しておく。
         let realSWContainer = null;
         try {
             if (isWindow && globalScope.navigator) realSWContainer = globalScope.navigator.serviceWorker || null;
         } catch (e) {}
 
-        // 0) Proxy の ownKeys トラップが返すキー配列の重複を除去する。
-        //    G123 の qiankun サンドボックスは `Es(keys)` で `this[k] = true` を使って重複排除するが、
-        //    UV が動的プロパティアクセスを `this[__uv.$wrap(k)]` に書き換える際 'location' が
-        //    '__uv$location' に化けて重複排除が効かず、'ownKeys' on proxy: trap returned duplicate entries
-        //    (TypeError) でゲームのロードが止まる。→ ownKeys の結果を必ず一意にして返す。
-        //    ※ __uv の準備を待たず、ゲームのスクリプトが走る前に即時適用する。
         try {
             const NativeProxy = globalScope.Proxy;
             if (typeof NativeProxy === 'function' && !NativeProxy.__xr1ProxyWrapped) {
@@ -611,7 +563,7 @@
                         if (handler && typeof handler === 'object' && typeof handler.ownKeys === 'function' && !wrappedHandlers.has(handler)) {
                             const origOwnKeys = handler.ownKeys;
                             try {
-                                // ハンドラが凍結されていても動くよう、プロトタイプ継承のコピーを渡す
+
                                 const copy = Object.create(handler);
                                 copy.ownKeys = function () {
                                     return dedupeKeys(origOwnKeys.apply(this === copy ? handler : this, arguments));
@@ -636,10 +588,6 @@
             if (!__uv || globalScope.__xr1PostUvApplied) return false;
             globalScope.__xr1PostUvApplied = true;
 
-            // 0') UV が Object.prototype に定義する location / parent / top / eval のゲッターは、
-            //     this が window の Proxy（G123 の qiankun サンドボックス等）のとき `this.location` を
-            //     そのまま呼んで「Illegal invocation」になる（Window の本物のゲッターをレシーバー違いで呼ぶため）。
-            //     → 例外時は UV の値（proxy 化された location 等）にフォールバックするよう差し替える。
             try {
                 const m = __uv.methods || {};
                 const realWin = globalScope;
@@ -675,8 +623,6 @@
                 }
             } catch (e) {}
 
-            // 1) navigator.onLine を常に true に補正（サンドボックス / プロキシ環境で G123 や各種ゲームが
-            //    navigator.onLine === false と誤判定してオフライン画面や通信停止になるのを防止）
             try {
                 const navProto = globalScope.Navigator && globalScope.Navigator.prototype;
                 if (navProto) {
@@ -694,14 +640,11 @@
                 }
             } catch (e) {}
 
-            // 2) window 専用パッチ（navigator.serviceWorker スタブ、window.open、document.cookie 同期）
             if (isWindow) {
                 try {
-                    // G123 や各種 SPA が自サイト用の SW を登録しようとして SecurityError で落ちるのを防ぐ安全なスタブ
+
                     if (globalScope.navigator) {
-                        // ready は実物と同じく「登録されたら解決」する。未解決のままだと、
-                        // register().then(() => navigator.serviceWorker.ready) を待ってから起動するサイト
-                        // （雀魂のゲーム本体など）が永久に止まる。
+
                         let resolveReady;
                         const fakeReady = new Promise((resolve) => { resolveReady = resolve; });
                         const makeFakeWorker = (scriptURL) => {
@@ -715,10 +658,7 @@
                             });
                             return worker;
                         };
-                        // ⚠ Object.create(EventTarget.prototype) は本物の EventTarget ではないため、
-                        //    addEventListener を呼ぶと「Illegal invocation」になる（G123 の Workbox が
-                        //    navigator.serviceWorker.addEventListener('message', ...) で即死していた）。
-                        //    → 本物の EventTarget インスタンスにプロパティを定義する。
+
                         const fakeRegs = [];
                         const fakeSWContainer = new EventTarget();
                         const makeFakeReg = (scriptURL, scopeOpt) => {
@@ -812,11 +752,6 @@
                     }
                 } catch (e) {}
 
-                // document.cookie を Cookie DB と同期する。
-                // UV は document.cookie の値をページ読み込み時の文字列で持ち続け、その後に fetch / XHR などの
-                // 応答の Set-Cookie で変わった分を反映しない。そのため「応答で更新された Cookie を読んで
-                // ヘッダーに載せる」サイト（X の ct0 → x-csrf-token など）で、ヘッダーと実際に送られる Cookie が
-                // 食い違う。Service Worker からの updateCookies 通知と JS からの書き込みのたびに DB から読み直す。
                 try {
                     const docProto = globalScope.Document && globalScope.Document.prototype;
                     const desc = docProto && Object.getOwnPropertyDescriptor(docProto, 'cookie');
@@ -830,11 +765,11 @@
                         const refreshCookieView = () => {
                             const seq = ++refreshSeq;
                             __uv.cookie.db().then((db) => __uv.cookie.getCookies(db)).then((cookies) => {
-                                // 途中で新しい読み直しが始まっていたら、古い結果で上書きしない
+
                                 if (seq === refreshSeq) cookieView = __uv.cookie.serialize(cookies, __uv.meta, true);
                             }).catch(() => {});
                         };
-                        // DB の読み直し（非同期）を待たずに読めるよう、書き込まれた Cookie を手元の値にも即時反映する
+
                         const applyToCookieView = (setCookie, host) => {
                             for (const cookie of __uv.cookie.setCookie(setCookie, { decodeValues: false })) {
                                 if (!cookie || !cookie.name) continue;
@@ -873,16 +808,14 @@
                                 } catch (e) {}
                                 refreshCookieView();
                             });
-                            // 通知はページの読み込み完了まで保留されるので、すぐ受け取れるようにする
+
                             try { realSWContainer.startMessages(); } catch (e) {}
                         }
-                        // 注入された初期値の後に変わった分（並行して届いた応答の Set-Cookie）を取り込む
+
                         refreshCookieView();
                     }
                 } catch (e) {}
 
-                // window.open: 相対URLや生URLで呼ばれた場合も確実にプロキシURLに変換する
-                // 広告ブロックON時は、広告ドメインへのポップアンダー/ポップアップを抑止する
                 try {
                     const origOpen = globalScope.open;
                     if (typeof origOpen === 'function') {
@@ -891,8 +824,7 @@
                                 const raw = String(url);
                                 url = __uv.rewriteUrl(raw);
                                 try {
-                                    // アプリ画面(go.html)の window を親方向に辿って探す（埋め込みブラウザの子フレーム対応、
-                                    // および UV が仮想化した localStorage ではなくアプリ本体の設定を読むため）
+
                                     let hostWin = null;
                                     let w = globalScope;
                                     for (let i = 0; i < 8 && w; i++) {
@@ -916,17 +848,8 @@
                     }
                 } catch (e) {}
 
-                // 2.5) postMessage / MessageEvent.origin 修正（Cloudflare Turnstile・Google認証・埋め込み動画プレーヤー対応）
-                // UV v3 の uv.handler.js は postMessage 送信時に (t.that || t.target).__uv$source.location.origin
-                // （＝受信側のオリジン）を __origin に詰めてしまうバグがあり、さらに MessageEvent.origin ゲッターが
-                // r.__data が falsy な場合に失敗する。これにより Cloudflare Turnstile が
-                // 「Ignored message from wrong origin」で認証不能になる。
-                // postMessage / MessageEvent.origin 修正はサーバー配信の xr.handler.js パッチ側で実施
             }
 
-            // 3) WebSocket（window と Web Worker 双方で有効）:
-            //    - 相対パスや http(s):// が渡された場合の ws(s):// 正規化
-            //    - UV v3 が第2引数未指定時に protocols=[undefined] -> ["undefined"] を送ってしまうバグの根絶
             try {
                 const OrigWS = globalScope.WebSocket;
                 if (typeof OrigWS === 'function' && !OrigWS.__xr1WsWrapped) {
@@ -957,11 +880,6 @@
                 }
             } catch (e) {}
 
-            // 4) new Worker(url, options) 互換修正:
-            //    - UV の createObjectURL が返した仮想オリジン付き blob: URL（blob:https://example.com/...）を
-            //      実プロキシオリジン（blob:http://127.0.0.1/...）へ戻さないと SecurityError で起動不能になる
-            //      （Cloudflare Turnstile のチャレンジ Worker や HLS.js/動画プレーヤーの Worker がこれに該当）
-            //    - UV の worker 注入は importScripts を使うため type: 'module' を外して互換フォールバックする
             if (isWindow && typeof globalScope.Worker === 'function' && !globalScope.Worker.__xr1WorkerWrapped) {
                 try {
                     const OrigWorker = globalScope.Worker;
@@ -979,8 +897,7 @@
                                 }
                             }
                         } catch (e) {}
-                        // ES Module Worker（narrow.one 等のゲーム用）は type: 'module' をそのまま維持し、
-                        // sw.js 側で ES Module 用の importScripts 除去を行ってネイティブ動作させる
+
                         const w = arguments.length > 1 ? new OrigWorker(url, options) : new OrigWorker(url);
                         if (isBlob && w) {
                             try { w.__xr1IsBlobWorker = true; } catch (e) {}
@@ -993,8 +910,6 @@
                 } catch (e) {}
             }
 
-            // 5) タブ iframe 内からの target="_top" / "_parent" がブラウザUI（go.html）を乗っ取るのを防止
-            //    （Google 検索トップの「ログイン」リンク等が target="_top" を持つため）
             if (isWindow && typeof globalScope.addEventListener === 'function' && !globalScope.__xr1TopTargetPatched) {
                 try {
                     const isTabTopFrame = (() => {
@@ -1030,9 +945,6 @@
                 } catch (e) {}
             }
 
-            // 6) Error.prepareStackTrace サニタイズ（Scramjet 方式）:
-            //    アンチボット（Cloudflare / BotGuard 等）が Error().stack からプロキシ URL や
-            //    /xr1/ ランタイムファイルを検知するのを防ぐ
             if (typeof globalScope.Error === 'function' && !globalScope.__xr1ErrorStackPatched) {
                 try {
                     const realOrigin = (globalScope.location && globalScope.location.origin) || '';
@@ -1076,8 +988,6 @@
                 } catch (e) {}
             }
 
-            // 7) Performance / PerformanceEntry URL サニタイズ（Scramjet 方式）:
-            //    performance.getEntries() 等から /xr1/ スクリプトを隠し、/xr1-service/ URL を元 URL へ復元する
             if (isWindow && typeof globalScope.PerformanceEntry === 'function' && !globalScope.__xr1PerfPatched) {
                 try {
                     const realOrigin = (globalScope.location && globalScope.location.origin) || '';
@@ -1153,8 +1063,6 @@
                 } catch (e) {}
             }
 
-            // 8) BroadcastChannel オリジン分離（Scramjet 方式）:
-            //    異なるプロキシ先サイト同士が同じチャネル名でメッセージ衝突するのを防ぐ
             if (typeof globalScope.BroadcastChannel === 'function' && !globalScope.BroadcastChannel.__xr1Wrapped) {
                 try {
                     const OrigBC = globalScope.BroadcastChannel;
@@ -1184,10 +1092,6 @@
                 } catch (e) {}
             }
 
-            // 9) サイト別 UA 切替（PC版 / スマホ版）の JS 側 navigator 整合化:
-            //    HTTP User-Agent だけ書き換えても JS の navigator.userAgent / platform / maxTouchPoints が
-            //    モバイルのままだと Call of War 等のゲームクライアントがデスクトップ切替後に読み込み失敗する。
-            //    親フレーム（go.html）の tc_site_ua_modes を参照し、自ホストまたは親タブホストに一致すれば整合させる。
             if (isWindow && !globalScope.__xr1NavUaPatched) {
                 try {
                     const UA_DESKTOP = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -1207,7 +1111,7 @@
                             const h0 = (__uv.location && __uv.location.hostname) || (__uv.meta && __uv.meta.url && __uv.meta.url.hostname) || '';
                             if (h0) hosts.push(String(h0).toLowerCase().replace(/^www\./, ''));
                         } catch (e) {}
-                        // 親フレームがプロキシされた別ドメイン（例: callofwar.com 内の bytro.com ゲーム iframe）も継承
+
                         try {
                             let w = globalScope.parent;
                             for (let depth = 0; w && w !== globalScope && depth < 3; depth++) {
@@ -1256,12 +1160,6 @@
                 } catch (e) {}
             }
 
-            // 10) Blob / MediaSource / MediaStream の blob: URL 実オリジン復元:
-            //     UV の URL.createObjectURL が blob:https://www.pornhub.com/... 等の仮想オリジンを返すと、
-            //     fetch(blobUrl) が net::ERR_INVALID_URL、<img> / <video> / <source> が
-            //     「Not allowed to load local resource: blob:https://...」で失敗し、
-            //     Pornhub (mgp) / TikTok (xgplayer) / HLS.js 等のプレイヤー描画・再生が止まる。
-            //     createObjectURL / revokeObjectURL / src / fetch のすべてで実オリジン blob: を統一する。
             if (isWindow && !globalScope.__xr1MediaBlobPatched) {
                 try {
                     const realOrigin = (globalScope.location && globalScope.location.origin) || '';
@@ -1327,10 +1225,7 @@
                             return false;
                         };
                     }
-                    // 11) StyleSheet.prototype.href の元 URL 復元:
-                    //     document.styleSheets[i].href が /xr1-service/... のままだと、
-                    //     Pornhub (MGP) 等のプレイヤーが sheet.href === link.href の照合に失敗して
-                    //     「Player rendering failed (CSS_LOADING_FAILED)」で動画読み込みを中断する。
+
                     if (globalScope.StyleSheet && globalScope.StyleSheet.prototype) {
                         const ssDesc = Object.getOwnPropertyDescriptor(globalScope.StyleSheet.prototype, 'href');
                         if (ssDesc && ssDesc.get && ssDesc.configurable) {
@@ -1355,12 +1250,7 @@
                             });
                         }
                     }
-                    // 12) querySelector / querySelectorAll の [href...] / [src...] 属性セレクタ救済:
-                    //     UV は HTML 内の href/src を /xr1-service/<base64> に書き換え、元の値を
-                    //     __uv-attr-href / __uv-attr-src に退避する。そのため Pornhub (MGP) 等の
-                    //     document.querySelector('link[href*="desktop-player"][href*=".css"]') や
-                    //     document.querySelector('script[src*="..."]') が null になり初期化が失敗する。
-                    //     ネイティブ検索が空のときのみ __uv-attr-href / __uv-attr-src へフォールバックする。
+
                     const rewriteAttrSelector = (sel) => {
                         if (typeof sel !== 'string') return null;
                         if (sel.indexOf('[href') === -1 && sel.indexOf('[src') === -1) return null;
@@ -1402,10 +1292,6 @@
                 } catch (e) {}
             }
 
-            // 13) ブラウザゲーム等の Web Notifications / iPadOS PWA 通知ブリッジ:
-            //     iPadOS ホーム画面追加 (PWA) では new Notification() が例外になるため、
-            //     ServiceWorkerRegistration.showNotification() へ自動フォールバックし、
-            //     さらに親ブラウザ (go.html) へ通知イベントを転送してタブ切替・アプリ内通知も支援する。
             if (isWindow && !globalScope.__xr1NotifPatched) {
                 try {
                     const NativeNotif = globalScope.Notification;
@@ -1490,7 +1376,6 @@
                                 return nativeInst;
                             }
 
-                            // iPadOS PWA 等の環境では new Notification() が例外になるため SW showNotification へフォールバック
                             const shim = {
                                 title: tStr,
                                 body: cleanOpts.body || '',
@@ -1554,13 +1439,9 @@
                 } catch (e) {}
             }
 
-            // ── XR V1 互換・保護強化（K）: WebAssembly ストリーミング救済 & WebRTC IP リーク防止 ──
             if (!globalScope.__xr1CompatKPatched) {
                 globalScope.__xr1CompatKPatched = true;
-                // 1) WebAssembly.instantiateStreaming / compileStreaming:
-                //    プロキシ経由で MIME タイプやヘッダー差異により streaming コンパイルが失敗した際、
-                //    自動で Response.arrayBuffer() 経由の instantiate / compile へフォールバックする
-                //    （Unity WebGL / Godot / Emscripten 製ブラウザゲームの互換性向上）。
+
                 try {
                     const Wasm = globalScope.WebAssembly;
                     if (Wasm) {
@@ -1599,9 +1480,6 @@
                     }
                 } catch (e) {}
 
-                // 2) WebRTC ローカル IP リーク防止（マルチプレイ WebRTC ゲーム互換両立版）:
-                //    ローカル LAN IP（typ host）の ICE 候補と SDP 行のみを除去し、
-                //    STUN（srflx）を使う narrow.one 等のマルチプレイ WebRTC ゲームは阻害せずに保護する。
                 if (isWindow) {
                     try {
                         const NativeRTC = globalScope.RTCPeerConnection || globalScope.webkitRTCPeerConnection;
@@ -1664,9 +1542,6 @@
                     } catch (e) {}
                 }
 
-                // 3) リンク押下（pointerdown）時の超先行ナビゲーションプリフェッチ:
-                //    click → 遷移開始より 80〜150ms 早い pointerdown 時点で Service Worker へ
-                //    次ページ HTML の先読みを依頼し、クリック瞬間の体感表示を劇的に短縮する。
                 if (isWindow && globalScope.document && realSWContainer) {
                     try {
                         let _lastPrefetchHref = '';

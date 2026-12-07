@@ -1,13 +1,3 @@
-/* ── Libreda V1 PWA Service Worker ──────────────────────────────
-   ホーム画面に追加 (PWA インストール) を成立させ、
-   アプリシェル(トップページ)をオフラインでも開けるようにするための
-   最小限のキャッシュを担当する。
-
-   プロキシ用の XR V1 サービスワーカー (/xr1/sw.js, scope:/xr1-service/)
-   とは完全に別物。プロキシ通信・Bare・WebSocket・API・ユーザーデータには
-   一切手を出さない。
-*/
-
 const CACHE = "libreda-v1-shell-v5";
 
 const SHELL = [
@@ -43,16 +33,16 @@ self.addEventListener("activate", (event) => {
 function shouldBypass(url) {
   const p = url.pathname;
   return (
-    p.startsWith("/bare/") ||         // Bare サーバー
-    p.startsWith("/xr1/") ||          // XR V1 アセット / SW
-    p.startsWith("/xr1-service/") ||  // XR V1 プロキシ
-    p.startsWith("/baremux/") ||      // bare-mux
-    p.startsWith("/pages/") ||        // ブラウザUI画面
-    p.startsWith("/css/") ||          // ブラウザUIスタイル
-    p.startsWith("/js/") ||           // ブラウザUIスクリプト
-    p.startsWith("/worksheets/") ||   // 旧互換パス
-    p.startsWith("/api/") ||          // News / Version API
-    p.startsWith("/wisp")             // wisp WebSocket 等
+    p.startsWith("/bare/") ||
+    p.startsWith("/xr1/") ||
+    p.startsWith("/xr1-service/") ||
+    p.startsWith("/baremux/") ||
+    p.startsWith("/pages/") ||
+    p.startsWith("/css/") ||
+    p.startsWith("/js/") ||
+    p.startsWith("/worksheets/") ||
+    p.startsWith("/api/") ||
+    p.startsWith("/wisp")
   );
 }
 

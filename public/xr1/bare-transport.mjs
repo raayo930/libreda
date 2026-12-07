@@ -1,12 +1,3 @@
-// bare-mux用トランスポート（bare v2 / v3 → /bare/）
-// - HTTP: bare v2 (`/bare/v2/`) を使用。206 Partial Content / 304 Not Modified を x-bare-pass-status で維持し、
-//   動画・音声・ゲームバイナリアセットの Range リクエストに対応する。
-//   ブラウザ fetch が自動解凍した body に対して圧縮時の content-encoding / content-length / transfer-encoding が
-//   残ると二重解凍・長さ不一致になるため除去する。
-// - WebSocket: bare v3（`/bare/v3/`・1往復・Cookie 自動付与・Set-Cookie 永続化）を優先使用し、
-//   ハンドシェイク失敗時は bare v2（`/bare/v2/ws-new-meta` + `/bare/v2/`）へ自動フォールバックする。
-//   ArrayBufferView / Blob / ArrayBuffer いずれのバイナリ送受信も正確に保つ。
-
 const BARE_MAX = 3072;
 
 function joinBareHeaders(res) {
@@ -48,8 +39,6 @@ const STRIP_RESPONSE_HEADERS = new Set([
   'keep-alive',
 ]);
 
-// WebSocket ハンドシェイク時に IndexedDB ('__op' / 'cookies') から該当ホストの Cookie を読み出して付与する。
-// （Call of War・G123・雀魂等のゲームサーバーは WS Upgrade 時の Cookie でセッション認証を行うため必須）
 function matchCookieForWs(cookie, urlObj) {
   if (!cookie || !cookie.name) return false;
   const now = Date.now();
@@ -200,8 +189,7 @@ async function saveWsSetCookies(setCookies, urlObj) {
 
 async function normalizeBody(body, method) {
   if (['GET', 'HEAD'].includes(method) || body == null) return undefined;
-  // SharedWorker 内での fetch(..., { body: ReadableStream }) は duplex:'half' が必須かつ
-  // 一部環境で失敗するため、ArrayBuffer に実体化して確実に送信する
+
   if (typeof ReadableStream !== 'undefined' && body instanceof ReadableStream) {
     try {
       return await new Response(body).arrayBuffer();
@@ -277,7 +265,7 @@ export default class BareTransport {
       method: m,
       headers: bareReqHeaders,
       body: preparedBody,
-      // bare は全リクエストが同一URLなのでブラウザのHTTPキャッシュを絶対に使わない（別サイトの応答が混ざる）
+
       cache: 'no-store',
     };
     if (signal) fetchInit.signal = signal;
@@ -293,7 +281,7 @@ export default class BareTransport {
     for (const [k, v] of Object.entries(rawHeaders || {})) {
       const lk = String(k).toLowerCase();
       if (STRIP_RESPONSE_HEADERS.has(lk)) {
-        // 非圧縮バイナリ応答（206 Partial Content やファイルダウンロード等）では content-length を保持して進捗・完了判定を正確にする
+
         if (lk === 'content-length' && !rawHeaders['content-encoding'] && !rawHeaders['Content-Encoding']) {
           outHeaders[lk] = v;
         }
@@ -311,7 +299,6 @@ export default class BareTransport {
     };
   }
 
-  // WebSocket (v13): bare v3 プロトコル（/bare/v3/）優先 + bare v2 自動フォールバック + Cookie 読み書き完全対応
   connect(url, protocols, headers, onopen, onmessage, onclose, onerror) {
     const u = new URL(String(url));
     const protoList = Array.isArray(protocols) ? protocols.map(String).filter(Boolean) : (protocols ? [String(protocols)] : []);

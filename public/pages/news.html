@@ -29,7 +29,6 @@ body {
   display: flex; flex-direction: column;
 }
 
-/* ─── Nav ─────────────────────────────────────── */
 nav {
   display: flex; align-items: center; justify-content: space-between;
   padding: 0 28px; height: 56px;
@@ -59,14 +58,12 @@ nav {
 }
 .nav-btn:hover, .nav-btn.active { color: var(--text); background: var(--surface); }
 
-/* ─── Main ─────────────────────────────────────── */
 main { margin-top: 56px; padding: 44px 44px 80px; flex: 1; max-width: 920px; width: 100%; margin-left: auto; margin-right: auto; }
 
 .page-header { margin-bottom: 36px; }
 .page-title  { font-size: 30px; font-weight: 700; letter-spacing: -.6px; display: flex; align-items: center; gap: 12px; }
 .page-subtitle { font-size: 14px; color: var(--muted); margin-top: 5px; }
 
-/* ─── Timeline ───────────────────────────────────── */
 .timeline { position: relative; padding-left: 28px; }
 .timeline::before {
   content: ''; position: absolute; left: 6px; top: 8px; bottom: 8px;
@@ -134,7 +131,6 @@ main { margin-top: 56px; padding: 44px 44px 80px; flex: 1; max-width: 920px; wid
   border-radius: 5px; padding: 1px 6px; color: #c9d4e8;
 }
 
-/* ─── States ─────────────────────────────────────── */
 .state {
   text-align: center; padding: 70px 20px; color: var(--muted);
 }
@@ -148,7 +144,6 @@ main { margin-top: 56px; padding: 44px 44px 80px; flex: 1; max-width: 920px; wid
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* iPadOS / iOS ホーム画面追加（PWA standalone）時のステータスバー被り防止 */
 :root { --safe-top: env(safe-area-inset-top, 0px); }
 @media (display-mode: standalone) {
   @supports (-webkit-touch-callout: none) {
@@ -235,9 +230,6 @@ main {
 </main>
 
 <script>
-/* ── Markdown の最小限のインライン整形 ──────────────────
-   **太字** と `code` のみ対応。HTML はすべてエスケープしてから
-   許可したパターンのみタグへ変換し、XSS を防止する。 */
 function escapeHtml(s) {
   return s
     .replace(/&/g, '&amp;')
@@ -248,26 +240,22 @@ function escapeHtml(s) {
 }
 function inlineMd(s) {
   let out = escapeHtml(s);
-  // `code`
+
   out = out.replace(/`([^`]+)`/g, (m, p1) => `<code>${p1}</code>`);
-  // **bold**
+
   out = out.replace(/\*\*([^*]+)\*\*/g, (m, p1) => `<strong>${p1}</strong>`);
   return out;
 }
 
-/* readme.md 全文から「# 更新履歴」セクションだけを抜き出し、
-   ## v1.x ごとのリリースブロックに分割してパースする。 */
 function parseChangelog(md) {
   const lines = md.split(/\r?\n/);
 
-  // 「# 更新履歴」（h1）または「## 更新履歴」（h2）の開始位置を探す
   let start = -1;
   for (let i = 0; i < lines.length; i++) {
     if (/^#{1,2}\s+更新履歴\s*$/.test(lines[i])) { start = i + 1; break; }
   }
   if (start === -1) return [];
 
-  // 次の大見出し（# ...）またはバージョン以外の ## 見出し（## ライセンス 等）までを更新履歴とする
   let end = lines.length;
   for (let i = start; i < lines.length; i++) {
     if (/^#\s+/.test(lines[i])) { end = i; break; }
@@ -280,7 +268,7 @@ function parseChangelog(md) {
 
   for (const raw of section) {
     const line = raw.replace(/\s+$/,'');
-    // ## v1.x（h2）または ### v1.x（h3）をバージョン見出しとして認識
+
     const verMatch = line.match(/^#{2,3}\s+(v[0-9].+)$/);
     if (verMatch) {
       current = { version: verMatch[1].trim(), blocks: [] };
@@ -293,27 +281,26 @@ function parseChangelog(md) {
   return releases;
 }
 
-/* リリースブロックの行配列を HTML へ変換 */
 function renderReleaseBody(blocks) {
   let html = '';
   let inList = false;
   const closeList = () => { if (inList) { html += '</ul>'; inList = false; } };
 
   for (const line of blocks) {
-    if (/^---\s*$/.test(line)) { continue; }              // 区切り線は無視
-    if (line.trim() === '') { continue; }                 // 空行
+    if (/^---\s*$/.test(line)) { continue; }
+    if (line.trim() === '') { continue; }
 
     let m;
-    if ((m = line.match(/^#{3,4}\s+(.+)$/))) {           // ### または #### 小見出し
+    if ((m = line.match(/^#{3,4}\s+(.+)$/))) {
       closeList();
       html += `<h4>${inlineMd(m[1].trim())}</h4>`;
-    } else if ((m = line.match(/^#####\s+(.+)$/))) {      // ##### さらに小見出し
+    } else if ((m = line.match(/^#####\s+(.+)$/))) {
       closeList();
       html += `<h5>${inlineMd(m[1].trim())}</h5>`;
-    } else if ((m = line.match(/^[-*]\s+(.+)$/))) {       // リスト項目
+    } else if ((m = line.match(/^[-*]\s+(.+)$/))) {
       if (!inList) { html += '<ul>'; inList = true; }
       html += `<li>${inlineMd(m[1].trim())}</li>`;
-    } else {                                              // 通常段落
+    } else {
       closeList();
       html += `<p>${inlineMd(line.trim())}</p>`;
     }
@@ -333,7 +320,6 @@ function render(releases) {
     return;
   }
 
-  // ナビのバージョンバッジを最新版に更新
   const latestVer = (releases[0].version.match(/v[\d.]+/) || [releases[0].version])[0];
   const navVer = document.getElementById('nav-version');
   if (navVer) navVer.textContent = latestVer;
@@ -361,6 +347,9 @@ async function loadNews() {
     const res = await fetch('/api/news', { cache: 'no-cache' });
     if (!res.ok) throw new Error('読み込みに失敗しました (' + res.status + ')');
     const md = await res.text();
+    if (window.TC_PREFS && typeof window.TC_PREFS.markNewsSeen === 'function') {
+      window.TC_PREFS.markNewsSeen(md);
+    }
     const releases = parseChangelog(md);
     render(releases);
   } catch (e) {
@@ -374,7 +363,6 @@ async function loadNews() {
 
 loadNews();
 
-// バージョンバッジを /api/version からも取得（news未ロード時のフォールバック）
 (async function() {
   const el = document.getElementById('nav-version');
   if (!el || el.textContent !== '…') return;

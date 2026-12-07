@@ -75,7 +75,7 @@
   function fetchToken(videoId) {
     var ctl = new AbortController();
     var timer = setTimeout(function () { ctl.abort(); }, FETCH_TIMEOUT_MS);
-    return fetch('/xr1/yt-pot?v=' + videoId, { signal: ctl.signal, cache: 'no-store' }).then(function (res) {
+    return fetch('/velo/yt-pot?v=' + videoId, { signal: ctl.signal, cache: 'no-store' }).then(function (res) {
       if (!res.ok) throw new Error('HTTP ' + res.status);
       return res.json();
     }).then(function (body) {

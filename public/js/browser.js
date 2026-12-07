@@ -770,7 +770,7 @@ function sendSwPrefetch(proxyHref) {
   } catch {}
   try {
     if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
-      navigator.serviceWorker.getRegistration('/xr1-service/').then(reg => {
+      navigator.serviceWorker.getRegistration('/velo-service/').then(reg => {
         const sw = reg && (reg.active || reg.waiting);
         if (sw) sw.postMessage({ type: 'libreda-prefetch', url: proxyHref });
       }).catch(() => {});
@@ -788,7 +788,7 @@ function attachLinkPrefetcher(iframe) {
       const a = target && target.closest ? target.closest('a[href]') : null;
       if (!a || a.hasAttribute('download') || a.target === '_blank') return null;
       const href = a.href || '';
-      if (!href.startsWith(location.origin + '/xr1-service/')) return null;
+      if (!href.startsWith(location.origin + '/velo-service/')) return null;
       if (href.split('#')[0] === (doc.location && doc.location.href ? doc.location.href.split('#')[0] : '')) return null;
       const raw = decodeProxyUrl(href);
       if (!raw || /\/(logout|signout|sign_out|delete|remove)\b/i.test(raw)) return null;
@@ -1544,9 +1544,10 @@ function onFrameLoad(tabId, iframe) {
 function decodeProxyUrl(src) {
   if (!src) return '';
   try {
-    const idx = src.indexOf('/xr1-service/');
+    const pfx = src.indexOf('/velo-service/') >= 0 ? '/velo-service/' : (src.indexOf('/xr1-service/') >= 0 ? '/xr1-service/' : '');
+    const idx = pfx ? src.indexOf(pfx) : -1;
     if (idx >= 0) {
-      let rest = src.slice(idx + '/xr1-service/'.length).split('#')[0];
+      let rest = src.slice(idx + pfx.length).split('#')[0];
       const q = rest.indexOf('?'); if (q >= 0) rest = rest.slice(0, q);
       const slash = rest.indexOf('/'); if (slash >= 0) rest = rest.slice(0, slash);
       if (window.XR1 && window.XR1.codec && window.XR1.codec.base64) {
@@ -1900,11 +1901,11 @@ function ensureProxyReady() {
   const prefix = enginePrefix();
   if (_proxyReady[prefix]) return _proxyReady[prefix];
   const p = (async () => {
-    if (prefix === '/xr1-service/') {
+    if (prefix === '/velo-service/') {
       try {
         const { BareMuxConnection } = await import('/baremux/index.mjs');
-        const conn = new BareMuxConnection('/xr1/mux-worker.js?v=16');
-        await conn.setTransport('/xr1/bare-transport.mjs?v=16', []);
+        const conn = new BareMuxConnection('/velo/mux-worker.js?v=17');
+        await conn.setTransport('/velo/bare-transport.mjs?v=17', []);
       } catch (e) { console.warn('[go] bare-mux init failed', e); }
     }
     const reg = await navigator.serviceWorker.register(engineSWUrl(), { scope: prefix });
@@ -2463,10 +2464,10 @@ async function loadTabsFromStorage() {
 }
 
 function enginePrefix() {
-  return '/xr1-service/';
+  return '/velo-service/';
 }
 function engineSWUrl() {
-  return '/xr1/sw.js';
+  return '/velo/sw.js';
 }
 let _xr1Promise = null;
 function _xr1() {
@@ -2474,7 +2475,7 @@ function _xr1() {
   if (!_xr1Promise) {
     _xr1Promise = new Promise(resolve => {
       const s = document.createElement('script');
-      s.src = '/xr1/xr.bundle.js';
+      s.src = '/velo/velo.bundle.js';
       s.onload = () => {
         const uv = window.Ultraviolet || (s.contentWindow && s.contentWindow.Ultraviolet) || null;
         if (uv && uv.codec && uv.codec.base64) {
@@ -2507,10 +2508,10 @@ async function buildProxyUrl(url) {
   if (bIr && typeof bIr.encode === 'function' && typeof bIr.decode === 'function') {
     const enc = bIr.encode(url);
     if (typeof enc === 'string' && enc && bIr.decode(enc) === url) {
-      return '/xr1-service/' + enc;
+      return '/velo-service/' + enc;
     }
   }
-  return '/xr1-service/' + encodeForEngine(url);
+  return '/velo-service/' + encodeForEngine(url);
 }
 
 function _syncMobileScrim() {
@@ -2783,7 +2784,7 @@ function _adIsAdUrl(u, cfg) {
   if (!R) return false;
   let dec = null;
   try {
-    const prefix = (cfg && cfg.prefix) || '/xr1-service/';
+    const prefix = (cfg && cfg.prefix) || '/velo-service/';
     let v = String(u);
     const i = v.indexOf(prefix);
     if (cfg && cfg.decodeUrl && i >= 0) {
@@ -3986,7 +3987,7 @@ window.updateUserscriptCountUi = updateUserscriptCountUi;
     try {
       if (!navigator.serviceWorker) return;
       if (!_xr1SwReg || !_xr1SwReg.active) {
-        _xr1SwReg = await navigator.serviceWorker.getRegistration('/xr1-service/');
+        _xr1SwReg = await navigator.serviceWorker.getRegistration('/velo-service/');
       }
       const sw = (_xr1SwReg && (_xr1SwReg.active || _xr1SwReg.waiting || _xr1SwReg.installing)) || navigator.serviceWorker.controller;
       if (sw && typeof sw.postMessage === 'function') sw.postMessage(msg);
@@ -4011,8 +4012,8 @@ window.updateUserscriptCountUi = updateUserscriptCountUi;
     try {
       if (typeof buildProxyUrl !== 'function') return;
       const pUrl = await buildProxyUrl(rawUrl);
-      if (pUrl && pUrl.indexOf('/xr1-service/') !== -1) {
-        await postToXr1Sw({ type: 'xr1-prefetch-nav', url: location.origin + pUrl });
+      if (pUrl && pUrl.indexOf('/velo-service/') !== -1) {
+        await postToXr1Sw({ type: 'velo-prefetch-nav', url: location.origin + pUrl });
       }
     } catch {}
   }

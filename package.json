@@ -1,7 +1,7 @@
 {
   "name": "libreda-v1",
   "version": "1.0.0",
-  "description": "Libreda - XR V1 プロキシエンジン搭載のWebプロキシブラウザ",
+  "description": "Libreda - Velo プロキシエンジン搭載のWebプロキシブラウザ",
   "type": "module",
   "engines": {
     "npm": ">=7.0.0",

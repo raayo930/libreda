@@ -1,7 +1,7 @@
 (function () {
-  var RUNTIME_PREFIX = 'libreda-xr1-runtime-';
-  var ASSET_CACHE = 'libreda-xr1-assets-v1';
-  var RUNTIME = ['/xr1/xr.bundle.js', '/xr1/xr.client.js', '/xr1/xr.config.js', '/xr1/xr.handler.js'];
+  var RUNTIME_PREFIX = 'libreda-velo-runtime-';
+  var ASSET_CACHE = 'libreda-velo-assets-v1';
+  var RUNTIME = ['/velo/velo.bundle.js', '/velo/velo.client.js', '/velo/velo.config.js', '/velo/velo.handler.js'];
   var MAX_AGE_CAP = 7 * 24 * 3600;
   var MIN_MAX_AGE = 30;
   var MAX_ENTRIES = 1200;
@@ -86,7 +86,7 @@
     var keep = runtimeCacheName();
     return caches.keys().then(function (keys) {
       return Promise.all(keys.filter(function (k) {
-        return (k.indexOf(RUNTIME_PREFIX) === 0 || k.indexOf('tc-xr1-runtime-') === 0) && k !== keep;
+        return (k.indexOf(RUNTIME_PREFIX) === 0 || k.indexOf('libreda-xr1-runtime-') === 0 || k.indexOf('tc-xr1-runtime-') === 0) && k !== keep;
       }).map(function (k) { return caches.delete(k); }));
     }).catch(function () {});
   }

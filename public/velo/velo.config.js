@@ -1,6 +1,6 @@
 (function () {
-    const PREFIX = '/xr1-service/';
-    const LEGACY_PREFIXES = ['/xr1-service/', '/service3/'];
+    const PREFIX = '/velo-service/';
+    const LEGACY_PREFIXES = ['/velo-service/', '/xr1-service/', '/service3/'];
     const PASS_THROUGH_SCHEMES = /^(#|about:|data:|mailto:|tel:|blob:|ws:|wss:)/i;
 
     const _encMemo = new Map();
@@ -949,7 +949,7 @@
                 try {
                     const realOrigin = (globalScope.location && globalScope.location.origin) || '';
                     const proxyPrefixUrl = realOrigin + PREFIX;
-                    const ownPrefixUrl = realOrigin + '/xr1/';
+                    const ownPrefixUrl = realOrigin + '/velo/';
                     const origErrorToString = globalScope.Error.prototype.toString;
                     const cleanStack = (error, frames) => {
                         let out;
@@ -992,7 +992,7 @@
                 try {
                     const realOrigin = (globalScope.location && globalScope.location.origin) || '';
                     const proxyPrefixUrl = realOrigin + PREFIX;
-                    const ownPrefixUrl = realOrigin + '/xr1/';
+                    const ownPrefixUrl = realOrigin + '/velo/';
                     const nameDesc = Object.getOwnPropertyDescriptor(globalScope.PerformanceEntry.prototype, 'name');
                     const origNameGet = nameDesc && nameDesc.get;
                     const unmaskName = (raw) => {
@@ -1230,7 +1230,7 @@
                         const ssDesc = Object.getOwnPropertyDescriptor(globalScope.StyleSheet.prototype, 'href');
                         if (ssDesc && ssDesc.get && ssDesc.configurable) {
                             const origSsHrefGet = ssDesc.get;
-                            const svcPrefix = (self.__uv$config && self.__uv$config.prefix) || '/xr1-service/';
+                            const svcPrefix = (self.__uv$config && self.__uv$config.prefix) || '/velo-service/';
                             Object.defineProperty(globalScope.StyleSheet.prototype, 'href', {
                                 get() {
                                     const raw = origSsHrefGet.call(this);
@@ -1554,12 +1554,12 @@
                             const tgt = (a.getAttribute('target') || '').toLowerCase();
                             if (tgt && tgt !== '_self') return;
                             const href = a.href || '';
-                            if (!href || href.indexOf('/xr1-service/') === -1) return;
+                            if (!href || href.indexOf(PREFIX) === -1) return;
                             if (href === globalScope.location.href || href.indexOf('#') !== -1 && href.split('#')[0] === globalScope.location.href.split('#')[0]) return;
                             const now = Date.now();
                             if (href === _lastPrefetchHref && now - _lastPrefetchAt < 4000) return;
                             try {
-                                const decoded = __uv.decodeUrl(href.slice(href.indexOf('/xr1-service/') + 13));
+                                const decoded = __uv.decodeUrl(href.slice(href.indexOf(PREFIX) + PREFIX.length));
                                 if (!/^https?:\/\//i.test(decoded) || UNSAFE_NAV_RE.test(decoded)) return;
                             } catch (_) { return; }
                             _lastPrefetchHref = href;
@@ -1567,12 +1567,275 @@
                             try {
                                 const ctrl = realSWContainer.controller;
                                 if (ctrl && typeof ctrl.postMessage === 'function') {
-                                    ctrl.postMessage({ type: 'xr1-prefetch-nav', url: href });
+                                    ctrl.postMessage({ type: 'velo-prefetch-nav', url: href });
                                 }
                             } catch (_) {}
                         }, { passive: true, capture: true });
                     } catch (e) {}
                 }
+            }
+
+            if (!globalScope.__veloScramjetPatched) {
+                globalScope.__veloScramjetPatched = true;
+                const getScopeOrigin = () => {
+                    try {
+                        const o = (__uv.location && __uv.location.origin) || (__uv.meta && __uv.meta.url && __uv.meta.url.origin) || '';
+                        if (o && o !== 'null') return String(o);
+                    } catch (e) {}
+                    return '';
+                };
+                const getRealHref = () => {
+                    try {
+                        const h = (__uv.location && __uv.location.href) || (__uv.meta && __uv.meta.url && __uv.meta.url.href) || '';
+                        if (h) return String(h);
+                    } catch (e) {}
+                    return '';
+                };
+
+                try {
+                    const idbProto = globalScope.IDBFactory && globalScope.IDBFactory.prototype;
+                    const idbDbProto = globalScope.IDBDatabase && globalScope.IDBDatabase.prototype;
+                    if (idbProto && !idbProto.__veloScoped) {
+                        idbProto.__veloScoped = true;
+                        const scopeDbName = (name) => {
+                            const s = String(name);
+                            if (s === '__op') return s;
+                            const orig = getScopeOrigin();
+                            if (!orig) return s;
+                            const pfx = orig + '@';
+                            return s.startsWith(pfx) ? s : (pfx + s);
+                        };
+                        if (typeof idbProto.open === 'function') {
+                            const origOpen = idbProto.open;
+                            idbProto.open = function (name, version) {
+                                const scoped = scopeDbName(name);
+                                return arguments.length > 1 ? origOpen.call(this, scoped, version) : origOpen.call(this, scoped);
+                            };
+                        }
+                        if (typeof idbProto.deleteDatabase === 'function') {
+                            const origDel = idbProto.deleteDatabase;
+                            idbProto.deleteDatabase = function (name) {
+                                return origDel.call(this, scopeDbName(name));
+                            };
+                        }
+                        if (typeof idbProto.databases === 'function') {
+                            const origDbs = idbProto.databases;
+                            idbProto.databases = async function () {
+                                const all = await origDbs.call(this);
+                                const orig = getScopeOrigin();
+                                if (!orig || !Array.isArray(all)) return [];
+                                const pfx = orig + '@';
+                                const out = [];
+                                for (let i = 0; i < all.length; i++) {
+                                    const entry = all[i];
+                                    if (!entry || typeof entry.name !== 'string' || !entry.name.startsWith(pfx)) continue;
+                                    out.push({ name: entry.name.slice(pfx.length), version: entry.version });
+                                }
+                                return out;
+                            };
+                        }
+                        if (idbDbProto) {
+                            const nameDesc = Object.getOwnPropertyDescriptor(idbDbProto, 'name');
+                            if (nameDesc && typeof nameDesc.get === 'function' && nameDesc.configurable) {
+                                const origNameGet = nameDesc.get;
+                                Object.defineProperty(idbDbProto, 'name', {
+                                    get() {
+                                        const raw = String(origNameGet.call(this) || '');
+                                        const orig = getScopeOrigin();
+                                        const pfx = orig ? orig + '@' : '';
+                                        return pfx && raw.startsWith(pfx) ? raw.slice(pfx.length) : raw;
+                                    },
+                                    enumerable: nameDesc.enumerable,
+                                    configurable: true,
+                                });
+                            }
+                        }
+                    }
+                } catch (e) {}
+
+                try {
+                    const csProto = globalScope.CacheStorage && globalScope.CacheStorage.prototype;
+                    if (csProto && !csProto.__veloScoped) {
+                        csProto.__veloScoped = true;
+                        const scopeCacheName = (name) => {
+                            const s = String(name);
+                            const orig = getScopeOrigin();
+                            if (!orig) return s;
+                            const pfx = orig + '@';
+                            return s.startsWith(pfx) ? s : (pfx + s);
+                        };
+                        for (const method of ['open', 'has', 'delete']) {
+                            if (typeof csProto[method] === 'function') {
+                                const origFn = csProto[method];
+                                csProto[method] = function (name) {
+                                    return origFn.call(this, scopeCacheName(name));
+                                };
+                            }
+                        }
+                        if (typeof csProto.keys === 'function') {
+                            const origKeys = csProto.keys;
+                            csProto.keys = async function () {
+                                const all = await origKeys.call(this);
+                                const orig = getScopeOrigin();
+                                if (!orig || !Array.isArray(all)) return [];
+                                const pfx = orig + '@';
+                                const out = [];
+                                for (let i = 0; i < all.length; i++) {
+                                    if (typeof all[i] === 'string' && all[i].startsWith(pfx)) {
+                                        out.push(all[i].slice(pfx.length));
+                                    }
+                                }
+                                return out;
+                            };
+                        }
+                    }
+                } catch (e) {}
+
+                if (isWindow && globalScope.Document && globalScope.Document.prototype) {
+                    try {
+                        const docProto = globalScope.Document.prototype;
+                        const proxyPfxHref = (globalScope.location && globalScope.location.origin ? globalScope.location.origin : '') + PREFIX;
+                        const unmaskDocUrl = (raw) => {
+                            const s = String(raw || '');
+                            if (proxyPfxHref && s.startsWith(proxyPfxHref)) {
+                                const dec = safeDecodeUrl(s.slice(proxyPfxHref.length));
+                                if (dec && dec !== 'about:blank') return dec;
+                                return getRealHref() || s;
+                            }
+                            return s;
+                        };
+                        const domDesc = Object.getOwnPropertyDescriptor(docProto, 'domain');
+                        if (domDesc && domDesc.configurable) {
+                            Object.defineProperty(docProto, 'domain', {
+                                get() {
+                                    const orig = getScopeOrigin();
+                                    if (!orig) return '';
+                                    try { return new URL(orig).hostname; } catch (e) { return ''; }
+                                },
+                                set(val) {
+                                    const orig = getScopeOrigin();
+                                    if (!orig) {
+                                        throw new DOMException('Assignment is forbidden for sandboxed iframes.', 'SecurityError');
+                                    }
+                                    let host = '';
+                                    try { host = new URL(orig).hostname.toLowerCase(); } catch (e) {}
+                                    const target = String(val || '').toLowerCase();
+                                    if (!host || (target !== host && !host.endsWith('.' + target))) {
+                                        throw new DOMException(`'${val}' is not a suffix of '${host}'.`, 'SecurityError');
+                                    }
+                                },
+                                enumerable: domDesc.enumerable,
+                                configurable: true,
+                            });
+                        }
+                        for (const prop of ['URL', 'documentURI']) {
+                            const d = Object.getOwnPropertyDescriptor(docProto, prop);
+                            if (d && typeof d.get === 'function' && d.configurable) {
+                                const origGet = d.get;
+                                Object.defineProperty(docProto, prop, {
+                                    get() { return unmaskDocUrl(origGet.call(this)); },
+                                    enumerable: d.enumerable,
+                                    configurable: true,
+                                });
+                            }
+                        }
+                        const refDesc = Object.getOwnPropertyDescriptor(docProto, 'referrer');
+                        if (refDesc && typeof refDesc.get === 'function' && refDesc.configurable) {
+                            const origRefGet = refDesc.get;
+                            const ownOriginSlash = (globalScope.location && globalScope.location.origin ? globalScope.location.origin : '') + '/';
+                            Object.defineProperty(docProto, 'referrer', {
+                                get() {
+                                    const raw = String(origRefGet.call(this) || '');
+                                    if (!raw) return '';
+                                    if (proxyPfxHref && raw.startsWith(proxyPfxHref)) {
+                                        const dec = safeDecodeUrl(raw.slice(proxyPfxHref.length));
+                                        return (dec && dec !== 'about:blank') ? dec : '';
+                                    }
+                                    if (raw === ownOriginSlash) return '';
+                                    return raw;
+                                },
+                                enumerable: refDesc.enumerable,
+                                configurable: true,
+                            });
+                        }
+                    } catch (e) {}
+
+                    try {
+                        for (const Ctor of [globalScope.HTMLScriptElement, globalScope.HTMLLinkElement]) {
+                            if (!Ctor || !Ctor.prototype) continue;
+                            const iDesc = Object.getOwnPropertyDescriptor(Ctor.prototype, 'integrity');
+                            if (iDesc && iDesc.configurable) {
+                                Object.defineProperty(Ctor.prototype, 'integrity', {
+                                    get() { return this.getAttribute('data-velo-integrity') || ''; },
+                                    set(v) {
+                                        if (v) this.setAttribute('data-velo-integrity', String(v));
+                                        else this.removeAttribute('data-velo-integrity');
+                                        try { this.removeAttribute('integrity'); } catch (e) {}
+                                    },
+                                    enumerable: iDesc.enumerable,
+                                    configurable: true,
+                                });
+                            }
+                        }
+                        if (globalScope.Element && globalScope.Element.prototype) {
+                            const origSA = globalScope.Element.prototype.setAttribute;
+                            if (typeof origSA === 'function' && !origSA.__veloSriPatched) {
+                                const wrappedSA = function (name, value) {
+                                    if (typeof name === 'string' && name.toLowerCase() === 'integrity') {
+                                        const tag = this && this.tagName ? this.tagName.toUpperCase() : '';
+                                        if (tag === 'SCRIPT' || tag === 'LINK') {
+                                            return origSA.call(this, 'data-velo-integrity', String(value || ''));
+                                        }
+                                    }
+                                    return origSA.call(this, name, value);
+                                };
+                                wrappedSA.__veloSriPatched = true;
+                                globalScope.Element.prototype.setAttribute = wrappedSA;
+                            }
+                        }
+                    } catch (e) {}
+                }
+
+                try {
+                    const OrigES = globalScope.EventSource;
+                    if (typeof OrigES === 'function' && !OrigES.__veloWrapped) {
+                        const WrappedES = function EventSource(url, config) {
+                            let target = String(url || '');
+                            try {
+                                const base = getRealHref();
+                                const abs = base ? new URL(target, base).href : target;
+                                target = __uv.rewriteUrl(abs);
+                            } catch (e) {}
+                            return arguments.length > 1 ? new OrigES(target, config) : new OrigES(target);
+                        };
+                        WrappedES.prototype = OrigES.prototype;
+                        WrappedES.__veloWrapped = true;
+                        Object.defineProperties(WrappedES, {
+                            CONNECTING: { value: 0, enumerable: true },
+                            OPEN: { value: 1, enumerable: true },
+                            CLOSED: { value: 2, enumerable: true },
+                        });
+                        globalScope.EventSource = WrappedES;
+                    }
+                } catch (e) {}
+
+                try {
+                    const navProto = globalScope.Navigator && globalScope.Navigator.prototype;
+                    if (navProto && typeof navProto.sendBeacon === 'function' && !navProto.sendBeacon.__veloWrapped) {
+                        const origBeacon = navProto.sendBeacon;
+                        const wrappedBeacon = function (url, data) {
+                            let target = String(url || '');
+                            try {
+                                const base = getRealHref();
+                                const abs = base ? new URL(target, base).href : target;
+                                target = __uv.rewriteUrl(abs);
+                            } catch (e) {}
+                            return arguments.length > 1 ? origBeacon.call(this, target, data) : origBeacon.call(this, target);
+                        };
+                        wrappedBeacon.__veloWrapped = true;
+                        navProto.sendBeacon = wrappedBeacon;
+                    }
+                } catch (e) {}
             }
 
             return true;
@@ -1593,11 +1856,11 @@
         bare: '/bare/',
         encodeUrl: base64Encode,
         decodeUrl: safeDecodeUrl,
-        handler: '/xr1/xr.handler.js',
-        client: '/xr1/xr.client.js',
-        bundle: '/xr1/xr.bundle.js',
-        config: '/xr1/xr.config.js',
-        sw: '/xr1/xr.sw.js',
+        handler: '/velo/velo.handler.js',
+        client: '/velo/velo.client.js',
+        bundle: '/velo/velo.bundle.js',
+        config: '/velo/velo.config.js',
+        sw: '/velo/velo.sw.js',
         construct(uv, _context) {
             try {
                 if (uv && uv.constructor) patchUltravioletClass(uv.constructor);

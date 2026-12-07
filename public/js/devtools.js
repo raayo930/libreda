@@ -20,7 +20,7 @@
   function safe(fn, fb) { try { return fn(); } catch (e) { return fb; } }
   function decodeUrl(u) {
     try {
-      if (typeof u === 'string' && /\/(xr1-service|service3?)\//.test(u) && typeof decodeProxyUrl === 'function') {
+      if (typeof u === 'string' && /\/(velo-service|xr1-service|service3?)\//.test(u) && typeof decodeProxyUrl === 'function') {
         const d = decodeProxyUrl(u);
         if (d) return d;
       }
@@ -275,7 +275,7 @@
     try {
       const href = String(win.location && win.location.href || '');
       if (!href || href === 'about:blank') return false;
-      if (/\/(xr1-service|service3?)\//.test(href) && !win.__uv) return false;
+      if (/\/(velo-service|xr1-service|service3?)\//.test(href) && !win.__uv) return false;
     } catch (e) { return false; }
     try { Object.defineProperty(win, '__tcDt', { value: true, configurable: true }); } catch (e) { return false; }
     const tabId = f.tabId;

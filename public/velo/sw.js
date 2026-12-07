@@ -1,12 +1,12 @@
-importScripts('/xr1/xr.bundle.js');
-importScripts('/xr1/xr.config.js');
-importScripts(__uv$config.sw || '/xr1/xr.sw.js');
+importScripts('/velo/velo.bundle.js');
+importScripts('/velo/velo.config.js');
+importScripts(__uv$config.sw || '/velo/velo.sw.js');
 importScripts('/js/adblock-rules.js');
 importScripts('/js/adblock-sw.js');
-importScripts('/xr1/yt-diag.js');
-importScripts('/xr1/yt-pot.js');
-importScripts('/xr1/yt-fallback.js');
-importScripts('/xr1/sw-cache.js');
+importScripts('/velo/yt-diag.js');
+importScripts('/velo/yt-pot.js');
+importScripts('/velo/yt-fallback.js');
+importScripts('/velo/sw-cache.js');
 
 const xr = new UVServiceWorker();
 
@@ -52,7 +52,7 @@ const xr = new UVServiceWorker();
     if (Date.now() < _muxBackoffUntil) return null;
     try {
       const wsProto = self.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(wsProto + '//' + self.location.host + '/xr1-mux');
+      const ws = new WebSocket(wsProto + '//' + self.location.host + '/velo-mux');
       ws.binaryType = 'arraybuffer';
       ws.onmessage = (ev) => {
         if (!(ev.data instanceof ArrayBuffer) || ev.data.byteLength < 5) return;
@@ -374,7 +374,7 @@ self.addEventListener('message', (e) => {
     return;
   }
 
-  if ((d.type === 'libreda-prefetch' || d.type === 'xr1-prefetch-nav') && typeof d.url === 'string' && d.url.indexOf(self.location.origin + __uv$config.prefix) === 0) {
+  if ((d.type === 'libreda-prefetch' || d.type === 'velo-prefetch-nav' || d.type === 'xr1-prefetch-nav') && typeof d.url === 'string' && d.url.indexOf(self.location.origin + __uv$config.prefix) === 0) {
     try {
       const remote = __uv$config.decodeUrl(d.url.slice((self.location.origin + __uv$config.prefix).length).split('#')[0]);
       if (!remote || !/^https?:\/\//i.test(remote)) return;
@@ -399,21 +399,141 @@ const STRIP_SEC_RESPONSE_HEADERS = [
   'x-webkit-csp',
   'x-content-security-policy',
   'cross-origin-embedder-policy',
+  'cross-origin-embedder-policy-report-only',
   'cross-origin-opener-policy',
+  'cross-origin-opener-policy-report-only',
   'cross-origin-resource-policy',
   'x-frame-options',
   'x-content-type-options',
   'strict-transport-security',
   'permissions-policy',
   'feature-policy',
+  'document-policy',
   'clear-site-data',
   'integrity-policy',
   'integrity-policy-report-only',
   'origin-isolation',
+  'origin-agent-cluster',
+  'speculation-rules',
   'nel',
   'report-to',
   'reporting-endpoints',
 ];
+
+const VELO_TWO_LEVEL_SLDS = new Set([
+  'co.jp', 'or.jp', 'ne.jp', 'ac.jp', 'go.jp', 'ed.jp', 'gr.jp', 'ad.jp',
+  'co.uk', 'org.uk', 'ac.uk', 'gov.uk', 'me.uk',
+  'com.au', 'net.au', 'org.au', 'edu.au', 'gov.au',
+  'com.br', 'net.br', 'org.br', 'co.kr', 'or.kr',
+  'com.cn', 'net.cn', 'org.cn', 'com.tw', 'org.tw',
+  'com.hk', 'com.sg', 'co.nz', 'co.in', 'co.za',
+]);
+
+function _veloSiteRoot(hostname) {
+  const h = String(hostname || '').toLowerCase().replace(/\.$/, '');
+  if (!h || /^[\d.]+$/.test(h) || h.indexOf(':') >= 0) return h;
+  const parts = h.split('.');
+  if (parts.length <= 2) return h;
+  const last2 = parts.slice(-2).join('.');
+  if (VELO_TWO_LEVEL_SLDS.has(last2) && parts.length >= 3) {
+    return parts.slice(-3).join('.');
+  }
+  return last2;
+}
+
+function _veloProxyHref(rawUrl, baseUrl) {
+  try {
+    const abs = new URL(String(rawUrl || '').trim(), baseUrl).href;
+    if (!/^https?:\/\//i.test(abs)) return rawUrl;
+    return self.location.origin + __uv$config.prefix + __uv$config.encodeUrl(abs);
+  } catch (e) {
+    return rawUrl;
+  }
+}
+
+function _veloRewriteImportMapJson(jsonStr, baseUrl) {
+  let map;
+  try { map = JSON.parse(jsonStr); } catch (e) { return jsonStr; }
+  if (!map || typeof map !== 'object' || Array.isArray(map)) return jsonStr;
+
+  const isUrlLike = (spec) => /^(?:\/|\.\/|\.\.\/|https?:\/\/)/i.test(spec);
+  const rewriteAddr = (val, isPrefix) => {
+    if (typeof val !== 'string') return val;
+    let parsed;
+    try { parsed = new URL(val, baseUrl); } catch (e) { return val; }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return val;
+    parsed.hash = '';
+    const href = parsed.href;
+    if (isPrefix && href.endsWith('/')) {
+      return self.location.origin + __uv$config.prefix + __uv$config.encodeUrl(href.slice(0, -1)) + '/';
+    }
+    return self.location.origin + __uv$config.prefix + __uv$config.encodeUrl(href);
+  };
+  const rewriteMapObj = (obj) => {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return obj;
+    const out = {};
+    for (const [k, v] of Object.entries(obj)) {
+      const isPrefix = k.endsWith('/');
+      const rk = isUrlLike(k) ? rewriteAddr(k, isPrefix) : k;
+      out[rk] = typeof v === 'string' ? rewriteAddr(v, isPrefix) : v;
+    }
+    return out;
+  };
+
+  if (map.imports && typeof map.imports === 'object') {
+    map.imports = rewriteMapObj(map.imports);
+  }
+  if (map.scopes && typeof map.scopes === 'object') {
+    const outScopes = {};
+    for (const [scopeKey, scopeVal] of Object.entries(map.scopes)) {
+      let parsedScope = null;
+      try { parsedScope = new URL(scopeKey, baseUrl); } catch (e) {}
+      const isRoot = parsedScope && parsedScope.pathname === '/' && !parsedScope.search && parsedScope.origin === new URL(baseUrl).origin;
+      const rk = isRoot
+        ? (self.location.origin + __uv$config.prefix)
+        : rewriteAddr(scopeKey, false);
+      const entries = rewriteMapObj(scopeVal);
+      outScopes[rk] = rk in outScopes ? Object.assign({}, outScopes[rk], entries) : entries;
+    }
+    map.scopes = outScopes;
+  }
+  if (map.integrity) delete map.integrity;
+  try { return JSON.stringify(map); } catch (e) { return jsonStr; }
+}
+
+function _veloRewriteRefreshValue(val, baseUrl) {
+  return String(val || '').replace(/(url\s*=\s*)(["']?)([^"';\s]+)\2/i, (m, head, q, u) => {
+    return head + q + _veloProxyHref(u, baseUrl) + q;
+  });
+}
+
+function _veloPreprocessHtml(html, baseUrl) {
+  if (typeof html !== 'string' || !html) return html;
+  let out = html;
+  if (/content-security-policy/i.test(out)) {
+    out = out.replace(/<meta\b([^>]*?)\bhttp-equiv\s*=\s*(["']?)content-security-policy\2([^>]*)>/gi, '<meta$1data-velo-csp="1"$3>');
+  }
+  if (/\bintegrity\s*=/i.test(out)) {
+    out = out.replace(/<(script|link)\b([^>]*?)>/gi, (tag, name, attrs) => {
+      if (!/\bintegrity\s*=/i.test(attrs)) return tag;
+      const cleaned = attrs.replace(/\s+\bintegrity\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+      return '<' + name + cleaned + '>';
+    });
+  }
+  if (/importmap/i.test(out)) {
+    out = out.replace(/(<script\b[^>]*\btype\s*=\s*["']?importmap["']?[^>]*>)([\s\S]*?)(<\/script>)/gi, (m, open, body, close) => {
+      return open + _veloRewriteImportMapJson(body, baseUrl) + close;
+    });
+  }
+  if (/http-equiv\s*=\s*["']?refresh\b/i.test(out)) {
+    out = out.replace(/<meta\b[^>]*\bhttp-equiv\s*=\s*["']?refresh["']?[^>]*>/gi, (tag) => {
+      return tag.replace(/(\bcontent\s*=\s*)(["'])([^"']*)\2/i, (cm, ch, q, cv) => {
+        return ch + q + _veloRewriteRefreshValue(cv, baseUrl) + q;
+      });
+    });
+  }
+  return out;
+}
 
 const XR_HIGH_ENTROPY_HINTS = {
   'sec-ch-ua-arch': { key: 'architecture', kind: 'string' },
@@ -636,9 +756,9 @@ xr.on('request', (event) => {
             if (refUrl.origin === targetUrl.origin) {
               h['sec-fetch-site'] = 'same-origin';
             } else {
-              const refParts = refUrl.hostname.split('.').slice(-2).join('.');
-              const tgtParts = targetUrl.hostname.split('.').slice(-2).join('.');
-              h['sec-fetch-site'] = (refParts && refParts === tgtParts) ? 'same-site' : 'cross-site';
+              const refRoot = _veloSiteRoot(refUrl.hostname);
+              const tgtRoot = _veloSiteRoot(targetUrl.hostname);
+              h['sec-fetch-site'] = (refUrl.protocol === targetUrl.protocol && refRoot && refRoot === tgtRoot) ? 'same-site' : 'cross-site';
             }
           } catch (e) {
             h['sec-fetch-site'] = 'cross-site';
@@ -741,17 +861,20 @@ xr.on('beforemod', async (event) => {
     }
 
     if (/text\/html/i.test(ct) && (dest === 'document' || dest === 'iframe' || dest === 'frame') &&
-        YT_ATT_HOST_RE.test(targetUrl.hostname) && resCtx.raw && typeof resCtx.raw.text === 'function') {
+        resCtx.raw && typeof resCtx.raw.text === 'function') {
       const raw = resCtx.raw;
       const origText = raw.text.bind(raw);
+      const isYtHost = YT_ATT_HOST_RE.test(targetUrl.hostname);
       raw.text = async () => {
-        let html = patchYtBotGuardHtml(await origText());
-
-        try {
-          if (self.TCYtFallback.isMobileHost(targetUrl.hostname) && await self.TCYtFallback.active()) {
-            html = self.TCYtFallback.patchHtml(html);
-          }
-        } catch (e) {}
+        let html = _veloPreprocessHtml(await origText(), targetUrl.href);
+        if (isYtHost) {
+          html = patchYtBotGuardHtml(html);
+          try {
+            if (self.TCYtFallback.isMobileHost(targetUrl.hostname) && await self.TCYtFallback.active()) {
+              html = self.TCYtFallback.patchHtml(html);
+            }
+          } catch (e) {}
+        }
         return html;
       };
     }
@@ -820,6 +943,11 @@ xr.on('response', (event) => {
       const cd = String(resCtx.getHeader('content-disposition') || '');
       if (/^\s*inline\b/i.test(cd)) {
         delete resCtx.headers['content-disposition'];
+      }
+      const refreshHdr = resCtx.getHeader('refresh');
+      if (refreshHdr) {
+        const targetUrl = (resCtx.request && resCtx.request.url) ? String(resCtx.request.url) : '';
+        if (targetUrl) resCtx.headers['refresh'] = _veloRewriteRefreshValue(refreshHdr, targetUrl);
       }
     }
 
@@ -891,6 +1019,8 @@ function sanitizeFinalResponse(res, dest) {
 }
 
 const APP_OWN_PREFIXES = [
+  '/velo/',
+  '/velo-service/',
   '/xr1/',
   '/xr1-service/',
   '/bare/',
@@ -1116,7 +1246,7 @@ async function handleRequest(event) {
 
       if (!rescuedSelfOriginReq && remote && remote.indexOf(self.location.origin + '/') === 0) {
         const selfPath = remote.slice(self.location.origin.length);
-        if (!/^\/(xr1\/|xr1-service\/|worksheets\/|pages\/(?:browser|news|settings)\.html|icons\/|bare\/|api\/)/.test(selfPath)) {
+        if (!/^\/(velo\/|velo-service\/|xr1\/|xr1-service\/|worksheets\/|pages\/(?:browser|news|settings)\.html|icons\/|bare\/|api\/)/.test(selfPath)) {
           const ref = event.request.referrer || '';
           if (ref.indexOf(pref) === 0) {
             const decRef = __uv$config.decodeUrl(ref.slice(pref.length));

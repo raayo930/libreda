@@ -20,7 +20,7 @@ import { attachAuthRoutes, getSessionUser } from "./auth.js";
 import { mintYoutubePoToken } from "./yt-pot.js";
 
 const publicPath = fileURLToPath(new URL("../public/", import.meta.url));
-const xr1CustomPath = fileURLToPath(new URL("../public/xr1/", import.meta.url));
+const veloCustomPath = fileURLToPath(new URL("../public/velo/", import.meta.url));
 const baremuxPath = fileURLToPath(new URL("../node_modules/@mercuryworkshop/bare-mux/dist/", import.meta.url));
 const dataPath = fileURLToPath(new URL("../user-data/", import.meta.url));
 const readmePath = fileURLToPath(new URL("../readme.md", import.meta.url));
@@ -286,25 +286,25 @@ async function sendServiceWorker(res, mainFile, imports) {
   }
 }
 
-app.get("/xr1/sw.js", (req, res) => {
-  res.setHeader("Service-Worker-Allowed", "/xr1-service/");
+app.get("/velo/sw.js", (req, res) => {
+  res.setHeader("Service-Worker-Allowed", "/velo-service/");
 
-  sendServiceWorker(res, xr1CustomPath + "sw.js", [
+  sendServiceWorker(res, veloCustomPath + "sw.js", [
     getPatchedBundle,
-    xr1CustomPath + "xr.config.js",
+    veloCustomPath + "velo.config.js",
     join(uvPath, "uv.client.js"),
     getPatchedHandler,
-    xr1CustomPath + "sw-cache.js",
+    veloCustomPath + "sw-cache.js",
     join(uvPath, "uv.sw.js"),
     join(publicPath, "js/adblock-rules.js"),
     join(publicPath, "js/adblock-sw.js"),
-    xr1CustomPath + "yt-diag.js",
-    xr1CustomPath + "yt-pot.js",
-    xr1CustomPath + "yt-fallback.js",
+    veloCustomPath + "yt-diag.js",
+    veloCustomPath + "yt-pot.js",
+    veloCustomPath + "yt-fallback.js",
   ]);
 });
 
-app.get("/xr1/yt-pot", createRateLimit(), async (req, res) => {
+app.get(["/velo/yt-pot", "/xr1/yt-pot"], createRateLimit(), async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   const videoId = String(req.query.v || "");
   if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return res.status(400).json({ error: "bad video id" });
@@ -520,7 +520,7 @@ async function getPatchedBundle() {
   }
   return patchedBundleCache;
 }
-app.get(["/xr1/xr.bundle.js", "/xr1/uv.bundle.js"], async (req, res) => {
+app.get(["/velo/velo.bundle.js", "/velo/uv.bundle.js"], async (req, res) => {
   try {
     const body = await getPatchedBundle();
     res.setHeader("Content-Type", "application/javascript; charset=utf-8");
@@ -550,7 +550,7 @@ async function getPatchedHandler() {
   const pmRepl =
     'a.message.on("postMessage",t=>{' +
     'let r=t.data.origin,s=(t.that||t.target).__uv$source,fallbackOrig="";' +
-    'if(!s||s===e){try{const st=String(new Error().stack||""),pfx=e.prefix||(A&&A.prefix)||"/xr1-service/",lines=st.split("\\n");' +
+    'if(!s||s===e){try{const st=String(new Error().stack||""),pfx=e.prefix||(A&&A.prefix)||"/velo-service/",lines=st.split("\\n");' +
     'const matchOrigin=(co)=>{if(!co||co===e.location.origin||co===self.location.origin)return false;fallbackOrig=co;let fw=null;' +
     'try{const ch=o.__xr1ChildUvs;if(Array.isArray(ch)){for(let ci=ch.length-1;ci>=0;ci--){const u=ch[ci];try{if(u&&u.location&&u.location.origin===co){fw=u;break}}catch{}}}}catch{}' +
     'if(!fw){const findW=(w,d)=>{if(!w||d>5)return null;try{if(w!==o&&w.__uv&&w.__uv.location&&w.__uv.location.origin===co)return w.__uv}catch{}' +
@@ -589,7 +589,7 @@ async function getPatchedHandler() {
   patchedHandlerCache = src;
   return patchedHandlerCache;
 }
-app.get(["/xr1/xr.handler.js", "/xr1/uv.handler.js"], async (req, res) => {
+app.get(["/velo/velo.handler.js", "/velo/uv.handler.js"], async (req, res) => {
   try {
     const body = await getPatchedHandler();
     res.setHeader("Content-Type", "application/javascript; charset=utf-8");
@@ -601,18 +601,18 @@ app.get(["/xr1/xr.handler.js", "/xr1/uv.handler.js"], async (req, res) => {
   }
 });
 for (const kind of ["client", "sw"]) {
-  app.get(`/xr1/xr.${kind}.js`, (req, res) => {
+  app.get(`/velo/velo.${kind}.js`, (req, res) => {
     res.sendFile(join(uvPath, `uv.${kind}.js`));
   });
-  app.get(`/xr1/uv.${kind}.js.map`, (req, res) => {
+  app.get(`/velo/uv.${kind}.js.map`, (req, res) => {
     res.sendFile(join(uvPath, `uv.${kind}.js.map`));
   });
 }
-app.get("/xr1/uv.handler.js.map", (req, res) => {
+app.get("/velo/uv.handler.js.map", (req, res) => {
   res.sendFile(join(uvPath, "uv.handler.js.map"));
 });
-app.use("/xr1/", express.static(xr1CustomPath, appStaticOpts));
-app.use("/xr1/", express.static(uvPath, vendorStaticOpts));
+app.use("/velo/", express.static(veloCustomPath, appStaticOpts));
+app.use("/velo/", express.static(uvPath, vendorStaticOpts));
 app.use("/baremux/", express.static(baremuxPath, vendorStaticOpts));
 
 function isPrivateOrLoopbackIp(ip) {
@@ -681,7 +681,7 @@ function resolvePublicHost(hostname) {
   });
 }
 
-app.use("/xr1-service/", async (req, res, next) => {
+app.use(["/velo-service/", "/xr1-service/"], async (req, res, next) => {
   if (req.method !== "GET" && req.method !== "HEAD") return next();
   const targetStr = decodeXr1ServiceUrl(req.url);
   if (!targetStr) return res.status(400).send("Invalid proxy URL");
@@ -1777,7 +1777,7 @@ server.on("upgrade", (req, socket, head) => {
     try { socket.destroy(); } catch {}
     return;
   }
-  if (pathname === "/xr1-mux") {
+  if (pathname === "/velo-mux" || pathname === "/xr1-mux") {
     xrMuxWss.handleUpgrade(req, socket, head, (ws) => {
       xrMuxWss.emit("connection", ws, req);
     });

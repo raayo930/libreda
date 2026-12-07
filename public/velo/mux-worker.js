@@ -1,7 +1,7 @@
 importScripts('/baremux/worker.js');
 
 (function () {
-  var TRANSPORT = '/xr1/bare-transport.mjs?v=15';
+  var TRANSPORT = '/velo/bare-transport.mjs?v=17';
   var originalOnConnect = self.onconnect;
   if (typeof originalOnConnect !== 'function') return;
 

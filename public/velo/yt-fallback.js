@@ -2,7 +2,7 @@
   'use strict';
 
   var CACHE = 'tc-yt-fallback';
-  var KEY = '/xr1/yt-fallback-state';
+  var KEY = '/velo/yt-fallback-state';
   var ON_MS = 12 * 60 * 60 * 1000;
   var OFF_MS = 60 * 60 * 1000;
   var MOBILE_HOST_RE = /^m\.youtube\.com$/i;

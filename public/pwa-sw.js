@@ -1,4 +1,4 @@
-const CACHE = "libreda-v1-shell-v5";
+const CACHE = "libreda-v1-shell-v6";
 
 const SHELL = [
   "/",
@@ -34,6 +34,8 @@ function shouldBypass(url) {
   const p = url.pathname;
   return (
     p.startsWith("/bare/") ||
+    p.startsWith("/velo/") ||
+    p.startsWith("/velo-service/") ||
     p.startsWith("/xr1/") ||
     p.startsWith("/xr1-service/") ||
     p.startsWith("/baremux/") ||

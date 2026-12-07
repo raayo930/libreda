@@ -15,6 +15,15 @@ let _tgEditingId = null;
 let _tgEditColor = TG_COLORS[0];
 let chromeGroups = [];
 let _cgEditingId = null;
+const _enteringTabIds = new Set();
+const _closingTabIds = new Set();
+const _collapsingCgIds = new Set();
+let _expandingCgId = null;
+let _enteringCgId = null;
+
+function _prefersReducedMotion() {
+  try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch { return false; }
+}
 
 function loadChromeGroups() {
   try {
@@ -307,6 +316,7 @@ function createChromeGroupForTab(tabId, anchorEl) {
   const cg = { id: 'cg_' + Date.now().toString(36) + '_' + Math.floor(Math.random() * 999), title: '', color, collapsed: false };
   chromeGroups.push(cg);
   tab.chromeGroupId = cg.id;
+  _enteringCgId = cg.id;
   saveChromeGroups();
   saveTabsToStorage();
   renderTabs();
@@ -341,20 +351,44 @@ function assignTabToChromeGroup(tabId, cgId) {
 
 function toggleChromeGroupCollapse(cgId) {
   const cg = getChromeGroup(cgId);
-  if (!cg) return;
-  cg.collapsed = !cg.collapsed;
+  if (!cg || _collapsingCgIds.has(cgId)) return;
+
+  if (!cg.collapsed) {
+    const tabEls = Array.from(document.querySelectorAll(`.strip-tab[data-cg-id="${cgId}"]`));
+    const chip = document.querySelector(`.cg-chip[data-cg-id="${cgId}"]`);
+    const finishCollapse = () => {
+      _collapsingCgIds.delete(cgId);
+      cg.collapsed = true;
+      saveChromeGroups();
+      renderTabs();
+      const activeTab = tabs.find(t => t.id === activeTabId);
+      if (activeTab && activeTab.chromeGroupId === cgId) {
+        const other = getGroupTabs(activeGroupId).find(t => {
+          const g = getChromeGroup(t.chromeGroupId);
+          return !g || !g.collapsed;
+        });
+        if (other) setActiveTab(other.id);
+      }
+    };
+    if (tabEls.length > 0 && !_prefersReducedMotion()) {
+      _collapsingCgIds.add(cgId);
+      if (chip) chip.classList.add('is-collapsed');
+      tabEls.forEach(el => {
+        el.style.maxWidth = el.offsetWidth + 'px';
+        void el.offsetWidth;
+        el.classList.add('is-cg-collapsing');
+      });
+      setTimeout(finishCollapse, 195);
+    } else {
+      finishCollapse();
+    }
+    return;
+  }
+
+  cg.collapsed = false;
+  _expandingCgId = cgId;
   saveChromeGroups();
   renderTabs();
-  if (cg.collapsed) {
-    const activeTab = tabs.find(t => t.id === activeTabId);
-    if (activeTab && activeTab.chromeGroupId === cgId) {
-      const other = getGroupTabs(activeGroupId).find(t => {
-        const g = getChromeGroup(t.chromeGroupId);
-        return !g || !g.collapsed;
-      });
-      if (other) setActiveTab(other.id);
-    }
-  }
 }
 
 function ungroupChromeGroup(cgId) {
@@ -369,9 +403,30 @@ function ungroupChromeGroup(cgId) {
 function closeChromeGroupTabs(cgId) {
   const targetIds = tabs.filter(t => t.chromeGroupId === cgId).map(t => t.id);
   closeChromeGroupEditor();
-  targetIds.forEach(id => closeTab(id));
-  pruneEmptyChromeGroups();
-  renderTabs();
+  if (!targetIds.length) return;
+  const finish = () => {
+    targetIds.forEach(id => closeTab(id, null, true));
+    pruneEmptyChromeGroups();
+    renderTabs();
+  };
+  const els = [
+    ...document.querySelectorAll(`.cg-chip[data-cg-id="${cgId}"]`),
+    ...document.querySelectorAll(`.strip-tab[data-cg-id="${cgId}"]`),
+  ];
+  if (els.length > 0 && !_prefersReducedMotion()) {
+    targetIds.forEach(id => _closingTabIds.add(id));
+    els.forEach(el => {
+      el.style.maxWidth = el.offsetWidth + 'px';
+      void el.offsetWidth;
+      el.classList.add('is-closing');
+    });
+    setTimeout(() => {
+      targetIds.forEach(id => _closingTabIds.delete(id));
+      finish();
+    }, 190);
+  } else {
+    finish();
+  }
 }
 
 function openNewTabInChromeGroup(cgId) {
@@ -967,6 +1022,7 @@ function createTab(url, switchTo = true) {
   const id = ++tabCounter;
   const tab = { id, title: url ? 'Loading...' : 'New Tab', url: url || null, favicon: null, isNew: !url, groupId: activeGroupId, muted: false, audible: false, lastActiveAt: Date.now(), sleeping: false };
   tabs.push(tab);
+  _enteringTabIds.add(id);
   saveTabsToStorage();
   renderTabs();
   renderTabContent(tab);
@@ -1017,38 +1073,62 @@ function setActiveTab(id) {
   }
 }
 
-function closeTab(id, e) {
+function closeTab(id, e, immediate = false) {
   e && e.stopPropagation();
+  if (_closingTabIds.has(id) && !immediate) return;
   const idx = tabs.findIndex(t => t.id === id);
   if (idx === -1) return;
-  const wasActive = activeTabId === id;
-  tabs.splice(idx, 1);
 
-  document.querySelector(`.strip-tab[data-id="${id}"]`)?.remove();
-  document.querySelector(`.tab[data-id="${id}"]`)?.remove();
-  const contentEl = document.querySelector(`.tab-content[data-id="${id}"]`);
-  if (contentEl) {
+  const finalizeClose = () => {
+    _closingTabIds.delete(id);
+    const curIdx = tabs.findIndex(t => t.id === id);
+    if (curIdx === -1) return;
+    const wasActive = activeTabId === id;
+    tabs.splice(curIdx, 1);
 
-    const frame = contentEl.querySelector('iframe');
-    if (frame) { try { frame.src = 'about:blank'; } catch {} }
-    contentEl.remove();
-  }
-  saveTabsToStorage();
+    document.querySelector(`.strip-tab[data-id="${id}"]`)?.remove();
+    document.querySelector(`.tab[data-id="${id}"]`)?.remove();
+    const contentEl = document.querySelector(`.tab-content[data-id="${id}"]`);
+    if (contentEl) {
+      const frame = contentEl.querySelector('iframe');
+      if (frame) { try { frame.src = 'about:blank'; } catch {} }
+      contentEl.remove();
+    }
+    saveTabsToStorage();
 
-  const groupTabs = getGroupTabs(activeGroupId);
-  if (groupTabs.length === 0) {
+    const groupTabs = getGroupTabs(activeGroupId);
+    if (groupTabs.length === 0) {
+      renderTabs();
+      createTab(null, true);
+      return;
+    }
+
     renderTabs();
-    createTab(null, true);
+    if (wasActive) {
+      const next = groupTabs[Math.min(curIdx, groupTabs.length - 1)] || groupTabs[groupTabs.length - 1];
+      setActiveTab(next.id);
+    } else {
+      syncTabStripActive(activeTabId);
+    }
+  };
+
+  const el = document.querySelector(`.strip-tab[data-id="${id}"]`);
+  if (!immediate && el && !_prefersReducedMotion()) {
+    _closingTabIds.add(id);
+    const wasActive = activeTabId === id;
+    const groupTabs = getGroupTabs(activeGroupId).filter(t => t.id !== id && !_closingTabIds.has(t.id));
+    if (wasActive && groupTabs.length > 0) {
+      const next = groupTabs[Math.min(idx, groupTabs.length - 1)] || groupTabs[groupTabs.length - 1];
+      setActiveTab(next.id);
+    }
+    el.style.maxWidth = el.offsetWidth + 'px';
+    void el.offsetWidth;
+    el.classList.add('is-closing');
+    setTimeout(finalizeClose, 190);
     return;
   }
 
-  renderTabs();
-  if (wasActive) {
-    const next = groupTabs[Math.min(idx, groupTabs.length - 1)] || groupTabs[groupTabs.length - 1];
-    setActiveTab(next.id);
-  } else {
-    syncTabStripActive(activeTabId);
-  }
+  finalizeClose();
 }
 
 function newTab() {
@@ -1100,6 +1180,11 @@ function renderTabs() {
 
   const renderedCgChips = new Set();
   const CG_CHEV_SVG = '<span class="cg-chip-chev" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>';
+  const expandCgId = _expandingCgId;
+  const enterCgId = _enteringCgId;
+  _expandingCgId = null;
+  _enteringCgId = null;
+  let expandStagger = 0;
 
   orderedTabs.forEach((tab, idx) => {
     const cg = getChromeGroup(tab.chromeGroupId);
@@ -1108,7 +1193,10 @@ function renderTabs() {
       const grpCount = orderedTabs.filter(t => t.chromeGroupId === cg.id).length;
       const chip = document.createElement('button');
       chip.type = 'button';
-      chip.className = 'cg-chip' + (!cg.title ? ' is-unnamed' : '') + (cg.collapsed ? ' is-collapsed' : '');
+      chip.className = 'cg-chip'
+        + (!cg.title ? ' is-unnamed' : '')
+        + (cg.collapsed ? ' is-collapsed' : '')
+        + (enterCgId === cg.id ? ' is-entering' : '');
       chip.dataset.cgId = cg.id;
       chip.style.setProperty('--cg-color', cg.color);
       chip.title = (cg.title || 'グループ') + '（クリックで開閉 / 右クリック・長押しで編集）';
@@ -1158,6 +1246,10 @@ function renderTabs() {
     const isCgFirst = !!(cg && (!prevTab || prevTab.chromeGroupId !== cg.id));
     const isCgLast = !!(cg && (!nextTab || nextTab.chromeGroupId !== cg.id));
 
+    const isEntering = _enteringTabIds.has(tab.id);
+    if (isEntering) _enteringTabIds.delete(tab.id);
+    const isCgExpanding = !!(cg && expandCgId === cg.id);
+
     const el = document.createElement('div');
     el.className = 'strip-tab'
       + (tab.id === activeTabId ? ' active' : '')
@@ -1168,8 +1260,24 @@ function renderTabs() {
       + (tab.sleeping ? ' is-sleeping' : '')
       + (cg ? ' in-cg' : '')
       + (isCgFirst ? ' cg-first' : '')
-      + (isCgLast ? ' cg-last' : '');
-    if (cg) el.style.setProperty('--cg-color', cg.color);
+      + (isCgLast ? ' cg-last' : '')
+      + (isEntering ? ' is-entering' : '')
+      + (isCgExpanding ? ' is-cg-expanding' : '');
+    if (cg) {
+      el.style.setProperty('--cg-color', cg.color);
+      el.dataset.cgId = cg.id;
+    }
+    if (isCgExpanding) {
+      el.style.animationDelay = Math.min(expandStagger * 22, 90) + 'ms';
+      expandStagger++;
+      el.addEventListener('animationend', () => {
+        el.classList.remove('is-cg-expanding');
+        el.style.animationDelay = '';
+      }, { once: true });
+    }
+    if (isEntering) {
+      el.addEventListener('animationend', () => el.classList.remove('is-entering'), { once: true });
+    }
     el.dataset.id = tab.id;
     el.draggable = true;
     el.title = (tab.title || 'New Tab') + (tab.sleeping ? '（スリープ中）' : '');

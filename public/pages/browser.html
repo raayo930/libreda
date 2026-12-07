@@ -265,9 +265,6 @@ html[data-theme="custom"] #tc-loading-overlay {
     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
   </button>
   <div id="tab-strip-list"></div>
-  <button id="tab-strip-reopen-btn" onclick="reopenClosedTab()" title="閉じたタブを復元 (Ctrl+Shift+T)" aria-label="閉じたタブを復元" disabled>
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
-  </button>
   <button id="tab-strip-new-btn" onclick="newTab()" title="新しいタブ">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
   </button>
@@ -597,11 +594,6 @@ html[data-theme="custom"] #tc-loading-overlay {
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
     <span class="mo-item-text">このページをブックマーク</span>
   </button>
-  <button type="button" class="mo-item" onclick="closeAllPanels();reopenClosedTab()">
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
-    <span class="mo-item-text">閉じたタブを復元</span>
-    <span class="mo-kbd">Ctrl+Shift+T</span>
-  </button>
 
   <div class="mo-divider"></div>
   <div class="mo-section-label">ツール・設定</div>
@@ -683,12 +675,6 @@ html[data-theme="custom"] #tc-loading-overlay {
     <input type="text" id="tg-new-name" class="tg-input" placeholder="新しいワークスペース名…" maxlength="24" onkeydown="if(event.key==='Enter'){event.preventDefault();createTabGroupFromInput();}">
     <div class="tg-colors" id="tg-color-picker"></div>
     <button type="button" class="tg-create-btn" onclick="createTabGroupFromInput()">ワークスペースを作成</button>
-  </div>
-  <div class="tg-cg-quick">
-    <button type="button" class="tg-cg-quick-btn" onclick="addActiveTabToNewChromeGroup()">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><line x1="17.5" y1="14" x2="17.5" y2="21"/><line x1="14" y1="17.5" x2="21" y2="17.5"/></svg>
-      現在のタブをChromeグループに追加
-    </button>
   </div>
 </div>
 

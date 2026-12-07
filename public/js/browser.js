@@ -1,7 +1,6 @@
 let tabs = [];
 let activeTabId = null;
 let tabCounter = 0;
-let closedTabs = [];
 let _dragTabId = null;
 
 const TG_STORAGE_KEY = 'libreda_tab_groups';
@@ -12,6 +11,8 @@ const CG_COLORS = ['#8ab4f8', '#81c995', '#fdd663', '#f28b82', '#c58af9', '#78d9
 let tabGroups = [{ id: 'default', name: 'メイン', color: '#8ab4f8', theme: '' }];
 let activeGroupId = 'default';
 let _tgSelectedColor = TG_COLORS[0];
+let _tgEditingId = null;
+let _tgEditColor = TG_COLORS[0];
 let chromeGroups = [];
 let _cgEditingId = null;
 
@@ -110,33 +111,109 @@ function updateTabGroupButton() {
 }
 
 function renderTabGroupPanel() {
+  const panel = document.getElementById('tab-group-panel');
+  if (panel && !panel._tgStopBound) {
+    panel._tgStopBound = true;
+    panel.addEventListener('click', ev => ev.stopPropagation());
+  }
   const list = document.getElementById('tg-list');
   if (list) {
     list.innerHTML = '';
     tabGroups.forEach(g => {
+      if (_tgEditingId === g.id) {
+        const box = document.createElement('div');
+        box.className = 'tg-edit-row';
+        box.addEventListener('click', ev => ev.stopPropagation());
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.className = 'tg-input';
+        inp.maxLength = 24;
+        inp.value = g.name;
+        inp.placeholder = 'ワークスペース名…';
+        const colorsRow = document.createElement('div');
+        colorsRow.className = 'tg-colors';
+        TG_COLORS.forEach(c => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'tg-color-opt' + (c === _tgEditColor ? ' selected' : '');
+          b.style.background = c;
+          b.setAttribute('aria-label', c);
+          b.addEventListener('click', ev => {
+            ev.stopPropagation();
+            _tgEditColor = c;
+            colorsRow.querySelectorAll('.tg-color-opt').forEach(n => n.classList.toggle('selected', n === b));
+          });
+          colorsRow.appendChild(b);
+        });
+        const actions = document.createElement('div');
+        actions.className = 'tg-edit-actions';
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'tg-edit-btn';
+        cancelBtn.textContent = 'キャンセル';
+        cancelBtn.addEventListener('click', ev => {
+          ev.stopPropagation();
+          _tgEditingId = null;
+          renderTabGroupPanel();
+        });
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'tg-edit-btn primary';
+        saveBtn.textContent = '保存';
+        const commitEdit = () => {
+          const next = inp.value.trim();
+          if (next) g.name = next.slice(0, 24);
+          g.color = _tgEditColor;
+          _tgEditingId = null;
+          saveTabGroups();
+          updateTabGroupButton();
+          renderTabGroupPanel();
+        };
+        saveBtn.addEventListener('click', ev => { ev.stopPropagation(); commitEdit(); });
+        inp.addEventListener('keydown', ev => {
+          if (ev.key === 'Enter') { ev.preventDefault(); commitEdit(); }
+          else if (ev.key === 'Escape') { ev.preventDefault(); _tgEditingId = null; renderTabGroupPanel(); }
+        });
+        actions.appendChild(cancelBtn);
+        actions.appendChild(saveBtn);
+        box.appendChild(inp);
+        box.appendChild(colorsRow);
+        box.appendChild(actions);
+        list.appendChild(box);
+        setTimeout(() => { inp.focus(); inp.select(); }, 10);
+        return;
+      }
+
       const cnt = getGroupTabs(g.id).length;
+      const isActive = g.id === activeGroupId;
       const row = document.createElement('div');
-      row.className = 'tg-item' + (g.id === activeGroupId ? ' active' : '');
+      row.className = 'tg-item' + (isActive ? ' active' : '');
       row.innerHTML = `
         <span class="tg-item-dot" style="background:${escHtml(g.color)}"></span>
         <span class="tg-item-name">${escHtml(g.name)}</span>
+        ${isActive ? '<span class="tg-item-check" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>' : ''}
         <span class="tg-item-count">${cnt}</span>
       `;
-      row.addEventListener('click', () => switchTabGroup(g.id));
+      row.addEventListener('click', ev => { ev.stopPropagation(); switchTabGroup(g.id); });
+      const renameBtn = document.createElement('button');
+      renameBtn.type = 'button';
+      renameBtn.className = 'tg-item-act';
+      renameBtn.title = '名前・色を変更';
+      renameBtn.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+      renameBtn.addEventListener('click', ev => {
+        ev.stopPropagation();
+        _tgEditingId = g.id;
+        _tgEditColor = g.color;
+        renderTabGroupPanel();
+      });
+      row.appendChild(renameBtn);
       if (g.id !== 'default') {
-        const renameBtn = document.createElement('button');
-        renameBtn.type = 'button';
-        renameBtn.className = 'tg-item-act';
-        renameBtn.title = '名前を変更';
-        renameBtn.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
-        renameBtn.addEventListener('click', ev => { ev.stopPropagation(); renameTabGroup(g.id); });
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
         delBtn.className = 'tg-item-act danger';
-        delBtn.title = 'グループを削除';
+        delBtn.title = 'ワークスペースを削除';
         delBtn.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
         delBtn.addEventListener('click', ev => { ev.stopPropagation(); deleteTabGroup(g.id); });
-        row.appendChild(renameBtn);
         row.appendChild(delBtn);
       }
       list.appendChild(row);
@@ -162,7 +239,11 @@ function renderTabGroupPanel() {
       b.className = 'tg-color-opt' + (c === _tgSelectedColor ? ' selected' : '');
       b.style.background = c;
       b.setAttribute('aria-label', c);
-      b.addEventListener('click', () => { _tgSelectedColor = c; renderTabGroupPanel(); });
+      b.addEventListener('click', ev => {
+        ev.stopPropagation();
+        _tgSelectedColor = c;
+        picker.querySelectorAll('.tg-color-opt').forEach(n => n.classList.toggle('selected', n === b));
+      });
       picker.appendChild(b);
     });
   }
@@ -175,14 +256,19 @@ function toggleTabGroupPanel(ev) {
   const willOpen = !panel.classList.contains('open');
   if (willOpen) {
     if (typeof closeAllPanels === 'function') closeAllPanels();
+    closeChromeGroupEditor();
+    closeTabCtxMenu();
+    _tgEditingId = null;
     renderTabGroupPanel();
     panel.classList.add('open');
   } else {
+    _tgEditingId = null;
     panel.classList.remove('open');
   }
 }
 
 function closeTabGroupPanel() {
+  _tgEditingId = null;
   const panel = document.getElementById('tab-group-panel');
   if (panel) panel.classList.remove('open');
 }
@@ -225,13 +311,9 @@ function createChromeGroupForTab(tabId, anchorEl) {
   saveTabsToStorage();
   renderTabs();
   const chip = document.querySelector(`.cg-chip[data-cg-id="${cg.id}"]`);
+  if (chip) chip.scrollIntoView({ inline: 'nearest', block: 'nearest' });
   openChromeGroupEditor(cg.id, chip || anchorEl);
   return cg;
-}
-
-function addActiveTabToNewChromeGroup() {
-  closeTabGroupPanel();
-  if (activeTabId != null) createChromeGroupForTab(activeTabId, null);
 }
 
 function assignTabToChromeGroup(tabId, cgId) {
@@ -263,6 +345,16 @@ function toggleChromeGroupCollapse(cgId) {
   cg.collapsed = !cg.collapsed;
   saveChromeGroups();
   renderTabs();
+  if (cg.collapsed) {
+    const activeTab = tabs.find(t => t.id === activeTabId);
+    if (activeTab && activeTab.chromeGroupId === cgId) {
+      const other = getGroupTabs(activeGroupId).find(t => {
+        const g = getChromeGroup(t.chromeGroupId);
+        return !g || !g.collapsed;
+      });
+      if (other) setActiveTab(other.id);
+    }
+  }
 }
 
 function ungroupChromeGroup(cgId) {
@@ -365,10 +457,50 @@ function openChromeGroupEditor(cgId, anchorEl) {
   if (titleInput) setTimeout(() => titleInput.focus(), 10);
 }
 
+function attachLongPress(el, onTrigger, opts = {}) {
+  let timer = null;
+  let sx = 0;
+  let sy = 0;
+  const delay = opts.delay || 450;
+  const cancel = () => {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  };
+  el.addEventListener('pointerdown', ev => {
+    if (ev.button === 2) return;
+    if (opts.ignoreSelector && ev.target.closest(opts.ignoreSelector)) return;
+    sx = ev.clientX;
+    sy = ev.clientY;
+    cancel();
+    timer = setTimeout(() => {
+      timer = null;
+      el._lpAt = Date.now();
+      onTrigger({ clientX: sx, clientY: sy, preventDefault() {}, stopPropagation() {} });
+    }, delay);
+  });
+  el.addEventListener('pointermove', ev => {
+    if (!timer) return;
+    if (Math.hypot(ev.clientX - sx, ev.clientY - sy) > 8) cancel();
+  });
+  el.addEventListener('pointerup', cancel);
+  el.addEventListener('pointercancel', cancel);
+  el.addEventListener('dragstart', cancel);
+  el.addEventListener('click', ev => {
+    if (el._lpAt && Date.now() - el._lpAt < 450) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      el._lpAt = 0;
+    }
+  }, true);
+}
+
 function openTabContextMenu(tab, ev) {
   ev.preventDefault();
   ev.stopPropagation();
   closeChromeGroupEditor();
+  closeTabGroupPanel();
   const menu = document.getElementById('tab-ctx-menu');
   if (!menu) return;
   menu.innerHTML = '';
@@ -379,6 +511,8 @@ function openTabContextMenu(tab, ev) {
     b.className = 'tctx-item' + (opts.danger ? ' danger' : '');
     if (opts.dot) {
       b.innerHTML = `<span class="tctx-dot" style="background:${escHtml(opts.dot)}"></span><span>${escHtml(label)}</span>`;
+    } else if (opts.icon) {
+      b.innerHTML = `${opts.icon}<span>${escHtml(label)}</span>`;
     } else {
       b.textContent = label;
     }
@@ -391,7 +525,13 @@ function openTabContextMenu(tab, ev) {
     menu.appendChild(s);
   };
 
-  addBtn('新しいグループにタブを追加', () => createChromeGroupForTab(tab.id, null));
+  const ICON_PLUS = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+  const ICON_EDIT = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+  const ICON_UNGRP = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="8" y1="12" x2="16" y2="12"/></svg>';
+  const ICON_DUP = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+  const ICON_CLOSE = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+
+  addBtn('新しいグループを作成', () => createChromeGroupForTab(tab.id, null), { icon: ICON_PLUS });
   const wsCgIds = new Set(getGroupTabs(activeGroupId).map(t => t.chromeGroupId).filter(Boolean));
   const availCgs = chromeGroups.filter(g => wsCgIds.has(g.id) && g.id !== tab.chromeGroupId);
   if (availCgs.length > 0) {
@@ -404,7 +544,11 @@ function openTabContextMenu(tab, ev) {
     });
   }
   if (tab.chromeGroupId) {
-    addBtn('グループから削除', () => assignTabToChromeGroup(tab.id, null));
+    addBtn('グループを編集', () => {
+      const chip = document.querySelector(`.cg-chip[data-cg-id="${tab.chromeGroupId}"]`);
+      openChromeGroupEditor(tab.chromeGroupId, chip);
+    }, { icon: ICON_EDIT });
+    addBtn('グループから外す', () => assignTabToChromeGroup(tab.id, null), { icon: ICON_UNGRP });
   }
 
   if (tabGroups.length > 1) {
@@ -428,9 +572,9 @@ function openTabContextMenu(tab, ev) {
   addBtn('タブを複製', () => {
     const dupId = createTab(tab.isNew ? null : (tab.url || tab.displayUrl), true);
     if (dupId != null && tab.chromeGroupId) assignTabToChromeGroup(dupId, tab.chromeGroupId);
-  });
-  addBtn(tab.muted ? 'ミュートを解除' : 'タブをミュート', () => toggleTabMute(tab.id));
-  addBtn('タブを閉じる', () => closeTab(tab.id), { danger: true });
+  }, { icon: ICON_DUP });
+  addBtn(tab.muted ? 'ミュートを解除' : 'タブをミュート', () => toggleTabMute(tab.id), { icon: tab.muted ? AUDIO_SVG_ON : AUDIO_SVG_MUTE });
+  addBtn('タブを閉じる', () => closeTab(tab.id), { danger: true, icon: ICON_CLOSE });
 
   menu.classList.add('open');
   const mw = menu.offsetWidth || 215;
@@ -452,32 +596,28 @@ document.addEventListener('click', (ev) => {
   }
 });
 
-function renameTabGroup(gid) {
-  const g = tabGroups.find(x => x.id === gid);
-  if (!g) return;
-  const next = prompt('グループ名を変更', g.name);
-  if (next && next.trim()) {
-    g.name = next.trim().slice(0, 24);
-    saveTabGroups();
-    updateTabGroupButton();
-    renderTabGroupPanel();
-  }
-}
-
 function deleteTabGroup(gid) {
   if (gid === 'default') return;
   const idx = tabGroups.findIndex(x => x.id === gid);
   if (idx === -1) return;
+  const removed = tabGroups[idx];
+  const movedCount = tabs.filter(t => t.groupId === gid).length;
   tabs.forEach(t => { if (t.groupId === gid) t.groupId = 'default'; });
   tabGroups.splice(idx, 1);
-  if (activeGroupId === gid) activeGroupId = 'default';
+  if (_tgEditingId === gid) _tgEditingId = null;
+  const wasActive = activeGroupId === gid;
+  if (wasActive) activeGroupId = 'default';
   saveTabGroups();
   saveTabsToStorage();
+  if (wasActive) applyWorkspaceTheme();
   renderTabs();
   renderTabGroupPanel();
   const gTabs = getGroupTabs(activeGroupId);
   if (gTabs.length > 0 && !gTabs.some(t => t.id === activeTabId)) {
     setActiveTab(gTabs[gTabs.length - 1].id);
+  }
+  if (typeof showToast === 'function') {
+    showToast(movedCount > 0 ? `「${removed.name}」を削除し、タブをメインへ移動しました` : `「${removed.name}」を削除しました`);
   }
 }
 
@@ -877,35 +1017,10 @@ function setActiveTab(id) {
   }
 }
 
-function updateReopenBtn() {
-  const btn = document.getElementById('tab-strip-reopen-btn');
-  if (!btn) return;
-  btn.disabled = closedTabs.length === 0;
-  btn.classList.toggle('has-closed', closedTabs.length > 0);
-}
-
-function reopenClosedTab() {
-  if (!closedTabs.length) return;
-  const item = closedTabs.pop();
-  updateReopenBtn();
-  if (!item || !item.displayUrl) return;
-  const id = createTab(null, true);
-  navigateTab(id, item.displayUrl);
-}
-
 function closeTab(id, e) {
   e && e.stopPropagation();
   const idx = tabs.findIndex(t => t.id === id);
   if (idx === -1) return;
-  const closing = tabs[idx];
-  if (closing && !closing.isNew) {
-    const rawUrl = closing.displayUrl || decodeProxyUrl(closing.url);
-    if (rawUrl && /^https?:\/\//i.test(rawUrl)) {
-      closedTabs.push({ displayUrl: rawUrl, title: closing.title || rawUrl, favicon: closing.favicon || '' });
-      if (closedTabs.length > 20) closedTabs.shift();
-      updateReopenBtn();
-    }
-  }
   const wasActive = activeTabId === id;
   tabs.splice(idx, 1);
 
@@ -970,23 +1085,37 @@ function renderTabs() {
   if (!stripList) return;
   stripList.innerHTML = '';
 
-  const renderedCgChips = new Set();
+  const orderedTabs = [];
+  const emittedCgs = new Set();
   visibleTabs.forEach(tab => {
+    const cg = getChromeGroup(tab.chromeGroupId);
+    if (!cg) {
+      orderedTabs.push(tab);
+      return;
+    }
+    if (emittedCgs.has(cg.id)) return;
+    emittedCgs.add(cg.id);
+    visibleTabs.forEach(t => { if (t.chromeGroupId === cg.id) orderedTabs.push(t); });
+  });
+
+  const renderedCgChips = new Set();
+  const CG_CHEV_SVG = '<span class="cg-chip-chev" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>';
+
+  orderedTabs.forEach((tab, idx) => {
     const cg = getChromeGroup(tab.chromeGroupId);
     if (cg && !renderedCgChips.has(cg.id)) {
       renderedCgChips.add(cg.id);
-      const grpCount = visibleTabs.filter(t => t.chromeGroupId === cg.id).length;
+      const grpCount = orderedTabs.filter(t => t.chromeGroupId === cg.id).length;
       const chip = document.createElement('button');
       chip.type = 'button';
       chip.className = 'cg-chip' + (!cg.title ? ' is-unnamed' : '') + (cg.collapsed ? ' is-collapsed' : '');
       chip.dataset.cgId = cg.id;
       chip.style.setProperty('--cg-color', cg.color);
-      chip.title = (cg.title || 'グループ') + '（クリックで開閉 / 右クリックで編集）';
+      chip.title = (cg.title || 'グループ') + '（クリックで開閉 / 右クリック・長押しで編集）';
       if (cg.title) {
-        chip.innerHTML = `<span class="cg-chip-title">${escHtml(cg.title)}</span>${cg.collapsed ? `<span class="cg-chip-count">${grpCount}</span>` : ''}`;
-      } else if (cg.collapsed) {
-        chip.classList.remove('is-unnamed');
-        chip.innerHTML = `<span class="cg-chip-count">${grpCount}</span>`;
+        chip.innerHTML = `${cg.collapsed ? '<span class="cg-chip-dot"></span>' : ''}<span class="cg-chip-title">${escHtml(cg.title)}</span><span class="cg-chip-count">${grpCount}</span>${CG_CHEV_SVG}`;
+      } else {
+        chip.innerHTML = `${cg.collapsed ? '<span class="cg-chip-dot"></span>' : ''}<span class="cg-chip-count">${grpCount}</span>${CG_CHEV_SVG}`;
       }
       chip.addEventListener('click', (ev) => {
         ev.stopPropagation();
@@ -1002,6 +1131,7 @@ function renderTabs() {
         ev.stopPropagation();
         openChromeGroupEditor(cg.id, chip);
       });
+      attachLongPress(chip, () => openChromeGroupEditor(cg.id, chip));
 
       chip.addEventListener('dragover', (ev) => {
         if (_dragTabId == null) return;
@@ -1023,6 +1153,11 @@ function renderTabs() {
 
     if (cg && cg.collapsed) return;
 
+    const prevTab = orderedTabs[idx - 1];
+    const nextTab = orderedTabs[idx + 1];
+    const isCgFirst = !!(cg && (!prevTab || prevTab.chromeGroupId !== cg.id));
+    const isCgLast = !!(cg && (!nextTab || nextTab.chromeGroupId !== cg.id));
+
     const el = document.createElement('div');
     el.className = 'strip-tab'
       + (tab.id === activeTabId ? ' active' : '')
@@ -1031,7 +1166,9 @@ function renderTabs() {
       + (tab.audible ? ' is-audible' : '')
       + (tab.muted ? ' is-muted' : '')
       + (tab.sleeping ? ' is-sleeping' : '')
-      + (cg ? ' in-cg' : '');
+      + (cg ? ' in-cg' : '')
+      + (isCgFirst ? ' cg-first' : '')
+      + (isCgLast ? ' cg-last' : '');
     if (cg) el.style.setProperty('--cg-color', cg.color);
     el.dataset.id = tab.id;
     el.draggable = true;
@@ -1064,6 +1201,7 @@ function renderTabs() {
       setActiveTab(tab.id);
     });
     el.addEventListener('contextmenu', ev => openTabContextMenu(tab, ev));
+    attachLongPress(el, ev => openTabContextMenu(tab, ev), { ignoreSelector: '.strip-tab-close,.strip-tab-audio' });
 
     el.addEventListener('dragstart', ev => {
       _dragTabId = tab.id;
@@ -1244,12 +1382,12 @@ function onFrameLoad(tabId, iframe) {
         if (mod && !e.shiftKey && !e.altKey && e.key && e.key.toLowerCase() === 'f') {
           e.preventDefault();
           tcFindOpen();
-        } else if (mod && e.shiftKey && !e.altKey && e.key && e.key.toLowerCase() === 't') {
-          e.preventDefault();
-          reopenClosedTab();
         } else if (e.key === 'Escape') {
           const fb = document.getElementById('find-bar');
           if (fb && fb.classList.contains('open')) tcFindClose();
+          closeChromeGroupEditor();
+          closeTabCtxMenu();
+          closeTabGroupPanel();
         }
       }, true);
     }
@@ -2878,7 +3016,6 @@ function setSiteUaMode(mode) {
 window.toggleSitePanel = toggleSitePanel;
 window.toggleSiteAdblock = toggleSiteAdblock;
 window.setSiteUaMode = setSiteUaMode;
-window.reopenClosedTab = reopenClosedTab;
 
 let _tcFindMarks = [];
 let _tcFindIdx = -1;
@@ -3013,12 +3150,12 @@ document.addEventListener('keydown', (e) => {
   if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') {
     e.preventDefault();
     tcFindOpen();
-  } else if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === 't') {
-    e.preventDefault();
-    reopenClosedTab();
   } else if (e.key === 'Escape') {
     const fb = document.getElementById('find-bar');
     if (fb && fb.classList.contains('open')) tcFindClose();
+    closeChromeGroupEditor();
+    closeTabCtxMenu();
+    closeTabGroupPanel();
   }
 });
 

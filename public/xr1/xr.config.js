@@ -1000,7 +1000,8 @@
                     const isTabTopFrame = (() => {
                         try {
                             return globalScope.parent !== globalScope &&
-                                String(globalScope.parent.location.pathname || '').includes('/worksheets/go.html');
+                                (String(globalScope.parent.location.pathname || '').includes('/pages/browser.html') ||
+                                 String(globalScope.parent.location.pathname || '').includes('/worksheets/go.html'));
                         } catch (e) { return false; }
                     })();
                     if (isTabTopFrame) {

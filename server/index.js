@@ -19,11 +19,11 @@ import { join, resolve, dirname } from "node:path";
 import { attachAuthRoutes, getSessionUser } from "./auth.js";
 import { mintYoutubePoToken } from "./yt-pot.js";
 
-const publicPath = fileURLToPath(new URL("./static/", import.meta.url));
-const xr1CustomPath = fileURLToPath(new URL("./static/xr1/", import.meta.url));
-const baremuxPath = fileURLToPath(new URL("./node_modules/@mercuryworkshop/bare-mux/dist/", import.meta.url));
-const dataPath = fileURLToPath(new URL("./static/worksheets/data/", import.meta.url));
-const readmePath = fileURLToPath(new URL("./readme.md", import.meta.url));
+const publicPath = fileURLToPath(new URL("../public/", import.meta.url));
+const xr1CustomPath = fileURLToPath(new URL("../public/xr1/", import.meta.url));
+const baremuxPath = fileURLToPath(new URL("../node_modules/@mercuryworkshop/bare-mux/dist/", import.meta.url));
+const dataPath = fileURLToPath(new URL("../user-data/", import.meta.url));
+const readmePath = fileURLToPath(new URL("../readme.md", import.meta.url));
 // bare v2 は上流へ送るヘッダーから `connection` を除外する（forbiddenSendHeaders）ため、
 // WebSocket のアップグレード要求が Node 既定の `Connection: keep-alive` で送られ、
 // 上流が101を返さず「Remote did not upgrade the WebSocket」になる。
@@ -172,12 +172,18 @@ app.use(express.json({ limit: "1mb" }));
 // 認証 API（登録 / ログイン / ログアウト / me / update / delete）
 attachAuthRoutes(app);
 
+app.get("/favicon.ico", (req, res) => res.redirect(301, "/icons/icon.svg"));
+app.get("/worksheets/go.html", (req, res) => res.redirect(301, "/pages/browser.html"));
+app.get("/worksheets/news.html", (req, res) => res.redirect(301, "/pages/news.html"));
+app.get("/worksheets/settings.html", (req, res) => res.redirect(301, "/pages/settings.html"));
+app.get("/worksheets/libreda-icon.svg", (req, res) => res.redirect(301, "/icons/icon.svg"));
+
 /* ── ユーザーデータファイルへの読み取り保護 ──────────────────
    static 配信より前に置き、/worksheets/data/ 配下の個人データファイルが
    無認証で誰でも GET できる問題（パスワードハッシュ等の漏洩）を塞ぐ。
    - account.json（旧・脆弱な平文ハッシュ一覧）は一切配信しない
    - <username>.json はログイン中の本人のみ GET 可能           */
-app.get("/worksheets/data/:filename", async (req, res, next) => {
+app.get(["/api/user-data/:filename", "/worksheets/data/:filename"], async (req, res, next) => {
   const filename = req.params.filename;
   // NUL バイト・トラバーサル・先頭ドットを拒否し、許可文字と拡張子を厳格化
   if (
@@ -325,8 +331,8 @@ app.get("/xr1/sw.js", (req, res) => {
     getPatchedHandler,
     xr1CustomPath + "sw-cache.js",
     join(uvPath, "uv.sw.js"),
-    join(publicPath, "worksheets/adblock-rules.js"),
-    join(publicPath, "worksheets/adblock-sw.js"),
+    join(publicPath, "js/adblock-rules.js"),
+    join(publicPath, "js/adblock-sw.js"),
     xr1CustomPath + "yt-diag.js",
     xr1CustomPath + "yt-pot.js",
     xr1CustomPath + "yt-fallback.js",
@@ -917,7 +923,7 @@ function createRateLimit() {
 }
 
 // ユーザーデータファイルの書き込みエンドポイント
-app.put("/worksheets/data/:filename", createRateLimit(), async (req, res) => {
+app.put(["/api/user-data/:filename", "/worksheets/data/:filename"], createRateLimit(), async (req, res) => {
   try {
     const filename = req.params.filename;
     // ディレクトリトラバーサル対策

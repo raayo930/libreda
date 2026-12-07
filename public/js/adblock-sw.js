@@ -156,7 +156,7 @@
       // 広告iframe(referrerpolicy="no-referrer" 等でリファラが空の場合を含む)を遮断する。
       var ref = req.referrer || '';
       var refInProxy = ref.indexOf(self.location.origin + cfg.prefix) === 0;
-      var refIsApp = ref.indexOf(self.location.origin + '/worksheets/') === 0;
+      var refIsApp = ref.indexOf(self.location.origin + '/pages/') === 0 || ref.indexOf(self.location.origin + '/worksheets/') === 0;
       var isTopDoc = dest === 'document';
       var isNestedFrame = dest === 'iframe' || dest === 'frame';
       if ((!isTopDoc && !isNestedFrame) || refInProxy || (isNestedFrame && !refIsApp)) {

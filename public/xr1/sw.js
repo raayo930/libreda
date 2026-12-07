@@ -3,8 +3,8 @@
 importScripts('/xr1/xr.bundle.js');
 importScripts('/xr1/xr.config.js');
 importScripts(__uv$config.sw || '/xr1/xr.sw.js');
-importScripts('/worksheets/adblock-rules.js');
-importScripts('/worksheets/adblock-sw.js');
+importScripts('/js/adblock-rules.js');
+importScripts('/js/adblock-sw.js');
 importScripts('/xr1/yt-diag.js');
 importScripts('/xr1/yt-pot.js');
 importScripts('/xr1/yt-fallback.js');
@@ -956,11 +956,26 @@ const APP_OWN_PREFIXES = [
   '/bare/',
   '/baremux/',
   '/worksheets/',
+  '/pages/browser.html',
+  '/pages/news.html',
+  '/pages/settings.html',
+  '/css/browser.css',
+  '/css/devtools.css',
+  '/js/browser.js',
+  '/js/account.js',
+  '/js/prefs.js',
+  '/js/shortcuts.js',
+  '/js/devtools.js',
+  '/js/adblock-rules.js',
+  '/js/adblock-sw.js',
   '/icons/',
   '/api/news',
   '/api/version',
   '/api/auth/',
+  '/api/user-data/',
+  '/api/favicon',
   '/api/preconnect',
+  '/api/prewarm',
   '/api/translate',
   '/api/yt-pot',
   '/pwa-sw.js',
@@ -1173,7 +1188,7 @@ async function handleRequest(event) {
       // 404 になるケース（例: http://127.0.0.1:3000/cdn-cgi/challenge-platform/...）をリファラ元オリジンへ救済
       if (!rescuedSelfOriginReq && remote && remote.indexOf(self.location.origin + '/') === 0) {
         const selfPath = remote.slice(self.location.origin.length);
-        if (!/^\/(xr1\/|xr1-service\/|worksheets\/|bare\/|api\/)/.test(selfPath)) {
+        if (!/^\/(xr1\/|xr1-service\/|worksheets\/|pages\/(?:browser|news|settings)\.html|icons\/|bare\/|api\/)/.test(selfPath)) {
           const ref = event.request.referrer || '';
           if (ref.indexOf(pref) === 0) {
             const decRef = __uv$config.decodeUrl(ref.slice(pref.length));
@@ -1322,7 +1337,7 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil((async () => {
     try {
       const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-      const goClient = list.find((c) => c.url && c.url.indexOf('/worksheets/go.html') !== -1) || list[0];
+      const goClient = list.find((c) => c.url && (c.url.indexOf('/pages/browser.html') !== -1 || c.url.indexOf('/worksheets/go.html') !== -1)) || list[0];
       if (goClient) {
         if (targetUrl) {
           try { goClient.postMessage({ type: 'tc-notification-click', url: targetUrl }); } catch (e) {}
@@ -1331,7 +1346,7 @@ self.addEventListener('notificationclick', (event) => {
         return;
       }
       if (typeof self.clients.openWindow === 'function') {
-        await self.clients.openWindow('/worksheets/go.html');
+        await self.clients.openWindow('/pages/browser.html');
       }
     } catch (e) {}
   })());

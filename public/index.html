@@ -17,9 +17,9 @@
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
 
-<script src="./worksheets/prefs.js"></script>
-<script src="./worksheets/account.js"></script>
-<script src="./worksheets/shortcuts.js"></script>
+<script src="/js/prefs.js"></script>
+<script src="/js/account.js"></script>
+<script src="/js/shortcuts.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 
@@ -607,7 +607,7 @@ button, a, .shortcut, .engine-option, .acct-dd-item {
   <div class="nav-row1">
     <div class="nav-left">
       <a href="index.html" class="nav-logo">
-        <img src="/worksheets/libreda-icon.svg" alt="Libreda" width="22" height="22" style="border-radius:6px;display:block;">
+        <img src="/icons/icon.svg" alt="Libreda" width="22" height="22" style="border-radius:6px;display:block;">
         Libreda
       </a>
       <span class="version-badge" id="version-badge">v1.0</span>
@@ -617,11 +617,11 @@ button, a, .shortcut, .engine-option, .acct-dd-item {
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
           Home
         </a>
-        <a href="./worksheets/news.html" class="nav-btn">
+        <a href="/pages/news.html" class="nav-btn">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8z"/></svg>
           News
         </a>
-        <a href="./worksheets/settings.html" class="nav-btn">
+        <a href="/pages/settings.html" class="nav-btn">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06-.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           Settings
         </a>
@@ -677,7 +677,7 @@ button, a, .shortcut, .engine-option, .acct-dd-item {
 <main>
   <div class="logo-area">
     <div class="logo-icon" style="background:transparent;box-shadow:0 8px 22px rgba(0,0,0,0.45);overflow:hidden;">
-      <img src="/worksheets/libreda-icon.svg" alt="Libreda" width="52" height="52" style="display:block;width:100%;height:100%;">
+      <img src="/icons/icon.svg" alt="Libreda" width="52" height="52" style="display:block;width:100%;height:100%;">
     </div>
     <span class="logo-text">Libreda</span>
   </div>
@@ -712,7 +712,7 @@ button, a, .shortcut, .engine-option, .acct-dd-item {
     </div>
     <!-- タブ一覧 -->
     <div class="search-tabs" style="justify-content:flex-end;">
-      <a class="search-tab-btn" href="./worksheets/go.html" onclick="event.preventDefault(); openBrowser('./worksheets/go.html');">
+      <a class="search-tab-btn" href="/pages/browser.html" onclick="event.preventDefault(); openBrowser('/pages/browser.html');">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
         Browser
       </a>
@@ -891,7 +891,7 @@ function navigate(url) {
   // ページ遷移せず、ブラウザUI(go.html)を全画面オーバーレイとして埋め込む（XR V1 専用）。
   const open = () => {
     try { sessionStorage.setItem('xrInitialUrl', url); } catch {}
-    openBrowser('./worksheets/go.html');
+    openBrowser('/pages/browser.html');
   };
   if ('serviceWorker' in navigator) {
     window.navigator.serviceWorker.register('/xr1/sw.js', { scope: '/xr1-service/' })
@@ -911,7 +911,7 @@ function openBrowser(src) {
   if (!overlay || !frame) { location.href = src; return; }
   // まだ表示していなければ iframe をロード
   if (overlay.getAttribute('data-open') !== '1') {
-    frame.src = src || './worksheets/go.html';
+    frame.src = src || '/pages/browser.html';
     overlay.setAttribute('data-open','1');
     overlay.classList.add('open');
     document.body.classList.add('browser-open');

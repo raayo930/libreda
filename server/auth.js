@@ -373,7 +373,7 @@ export function attachAuthRoutes(app) {
       // 関連データファイルも削除（best-effort）
       try {
         const dataPath = resolve(
-          join(process.cwd(), "static", "worksheets", "data", `${username}.json`)
+          join(process.cwd(), "user-data", `${username}.json`)
         );
         if (existsSync(dataPath)) await unlink(dataPath);
       } catch {}

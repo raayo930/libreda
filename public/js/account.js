@@ -214,7 +214,7 @@ const TC_ACCOUNT = (() => {
   } catch { _bc = null; }
 
   function _dataPath(username) {
-    return `/worksheets/data/${encodeURIComponent(username)}.json`;
+    return `/api/user-data/${encodeURIComponent(username)}.json`;
   }
 
   // _docCache を初期化/破棄

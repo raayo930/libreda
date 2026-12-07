@@ -270,7 +270,7 @@
     localStorage.removeItem('favicon_preset');
     localStorage.removeItem('site-settings');
     if (ORIGINAL_TITLE) document.title = ORIGINAL_TITLE;
-    setFavicon('/worksheets/libreda-icon.svg');
+    setFavicon('/icons/icon.svg');
   }
 
   function isCloaked() {

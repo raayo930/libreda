@@ -8,7 +8,7 @@
    一切手を出さない。
 */
 
-const CACHE = "libreda-v1-shell-v4";
+const CACHE = "libreda-v1-shell-v5";
 
 const SHELL = [
   "/",
@@ -47,7 +47,10 @@ function shouldBypass(url) {
     p.startsWith("/xr1/") ||          // XR V1 アセット / SW
     p.startsWith("/xr1-service/") ||  // XR V1 プロキシ
     p.startsWith("/baremux/") ||      // bare-mux
-    p.startsWith("/worksheets/") ||   // ブラウザUI/データ等(動的)
+    p.startsWith("/pages/") ||        // ブラウザUI画面
+    p.startsWith("/css/") ||          // ブラウザUIスタイル
+    p.startsWith("/js/") ||           // ブラウザUIスクリプト
+    p.startsWith("/worksheets/") ||   // 旧互換パス
     p.startsWith("/api/") ||          // News / Version API
     p.startsWith("/wisp")             // wisp WebSocket 等
   );
@@ -131,7 +134,7 @@ self.addEventListener("notificationclick", (event) => {
   event.waitUntil((async () => {
     try {
       const list = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-      const goClient = list.find((c) => c.url && c.url.indexOf("/worksheets/go.html") !== -1) || list[0];
+      const goClient = list.find((c) => c.url && (c.url.indexOf("/pages/browser.html") !== -1 || c.url.indexOf("/worksheets/go.html") !== -1)) || list[0];
       if (goClient) {
         if (targetUrl) {
           try { goClient.postMessage({ type: "tc-notification-click", url: targetUrl }); } catch {}
@@ -140,7 +143,7 @@ self.addEventListener("notificationclick", (event) => {
         return;
       }
       if (typeof self.clients.openWindow === "function") {
-        await self.clients.openWindow("/worksheets/go.html");
+        await self.clients.openWindow("/pages/browser.html");
       }
     } catch {}
   })());

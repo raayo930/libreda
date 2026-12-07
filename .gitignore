@@ -2,6 +2,7 @@ node_modules
 # サーバー側認証情報（パスワードハッシュ等の機微データ。配信・コミット禁止）
 auth-data/
 # ユーザーデータファイル（個人データ。サーバーが本人のみアクセス許可）
+user-data/
 static/worksheets/data/*.json
 # 環境変数
 .env

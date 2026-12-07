@@ -1441,7 +1441,7 @@ function syncFrameLocation(tabId, iframe, loc) {
 // ======= ニュータブHTML (Libreda V1) =======
 function buildNewTabHTML(tabId) {
   const brandName = 'Libreda';
-  const brandIcon = '<img src="/worksheets/libreda-icon.svg" alt="Libreda" width="54" height="54" style="display:block;width:100%;height:100%;">';
+  const brandIcon = '<img src="/icons/icon.svg" alt="Libreda" width="54" height="54" style="display:block;width:100%;height:100%;">';
   return `
   <div class="newtab-page" id="nt-${tabId}">
     <div class="nt-logo">

@@ -1039,6 +1039,7 @@ const APP_OWN_PREFIXES = [
   '/js/adblock-rules.js',
   '/js/adblock-sw.js',
   '/icons/',
+  '/backgrounds/',
   '/api/news',
   '/api/version',
   '/api/auth/',

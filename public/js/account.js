@@ -480,7 +480,7 @@ const TC_ACCOUNT = (() => {
       const body = {};
       if ('icon' in fields) body.icon = fields.icon;
       if ('bg' in fields) body.bg = fields.bg;
-
+      if ('currentPassword' in fields && fields.currentPassword) body.currentPassword = fields.currentPassword;
       if ('password' in fields && fields.password) body.password = fields.password;
       if (Object.keys(body).length === 0) return;
       try {

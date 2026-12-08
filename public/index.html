@@ -719,44 +719,48 @@ button, a, .shortcut, .engine-option, .acct-dd-item {
     </div>
 
     <div class="modal-tab-content active" id="tab-login">
-      <div class="form-group">
-        <label class="form-label">ユーザー名</label>
-        <input class="form-input" id="login-username" type="text" placeholder="username" autocomplete="username">
-      </div>
-      <div class="form-group">
-        <label class="form-label">パスワード</label>
-        <input class="form-input" id="login-password" type="password" placeholder="••••••••" autocomplete="current-password">
-      </div>
-      <div class="form-error" id="login-error"></div>
-      <button class="btn-primary" onclick="doLogin()" style="margin-top:12px">ログイン</button>
+      <form onsubmit="event.preventDefault(); doLogin();">
+        <div class="form-group">
+          <label class="form-label" for="login-username">ユーザー名</label>
+          <input class="form-input" id="login-username" type="text" placeholder="username" autocomplete="username" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="login-password">パスワード</label>
+          <input class="form-input" id="login-password" type="password" placeholder="••••••••" autocomplete="current-password" required>
+        </div>
+        <div class="form-error" id="login-error"></div>
+        <button class="btn-primary" type="submit" style="margin-top:12px">ログイン</button>
+      </form>
     </div>
 
     <div class="modal-tab-content" id="tab-register">
-      <div class="avatar-picker">
-        <div class="avatar-preview" id="reg-avatar-preview">?</div>
-        <div class="avatar-actions">
-          <button class="avatar-upload-btn" onclick="document.getElementById('reg-avatar-input').click()">
-            📷 アイコンを選択
-          </button>
-          <input type="file" id="reg-avatar-input" accept="image/*" style="display:none" onchange="onAvatarChange(event,'reg-avatar-preview','reg-avatar-data')">
-          <input type="hidden" id="reg-avatar-data">
-          <span style="font-size:11px;color:var(--muted)">省略可</span>
+      <form onsubmit="event.preventDefault(); doRegister();">
+        <div class="avatar-picker">
+          <div class="avatar-preview" id="reg-avatar-preview">?</div>
+          <div class="avatar-actions">
+            <button type="button" class="avatar-upload-btn" onclick="document.getElementById('reg-avatar-input').click()">
+              アイコンを選択
+            </button>
+            <input type="file" id="reg-avatar-input" accept="image/png,image/jpeg,image/webp,image/gif" style="display:none" onchange="onAvatarChange(event,'reg-avatar-preview','reg-avatar-data')">
+            <input type="hidden" id="reg-avatar-data">
+            <span style="font-size:11px;color:var(--muted)">省略可</span>
+          </div>
         </div>
-      </div>
-      <div class="form-group">
-        <label class="form-label">ユーザー名</label>
-        <input class="form-input" id="reg-username" type="text" placeholder="username" autocomplete="off">
-      </div>
-      <div class="form-group">
-        <label class="form-label">パスワード</label>
-        <input class="form-input" id="reg-password" type="password" placeholder="8文字以上" autocomplete="new-password">
-      </div>
-      <div class="form-group">
-        <label class="form-label">パスワード（確認）</label>
-        <input class="form-input" id="reg-password2" type="password" placeholder="••••••••" autocomplete="new-password">
-      </div>
-      <div class="form-error" id="reg-error"></div>
-      <button class="btn-primary" onclick="doRegister()" style="margin-top:12px">アカウントを作成</button>
+        <div class="form-group">
+          <label class="form-label" for="reg-username">ユーザー名</label>
+          <input class="form-input" id="reg-username" type="text" placeholder="username" autocomplete="username" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="reg-password">パスワード</label>
+          <input class="form-input" id="reg-password" type="password" placeholder="8文字以上" autocomplete="new-password" minlength="8" maxlength="128" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="reg-password2">パスワード（確認）</label>
+          <input class="form-input" id="reg-password2" type="password" placeholder="••••••••" autocomplete="new-password" minlength="8" maxlength="128" required>
+        </div>
+        <div class="form-error" id="reg-error"></div>
+        <button class="btn-primary" type="submit" style="margin-top:12px">アカウントを作成</button>
+      </form>
     </div>
   </div>
 </div>
@@ -782,36 +786,43 @@ button, a, .shortcut, .engine-option, .acct-dd-item {
 
 <div class="modal-backdrop" id="acct-settings-modal" onclick="closeAccountSettingsModal(event)">
   <div class="modal" onclick="event.stopPropagation()">
-    <button class="modal-close" onclick="closeAccountSettingsModal()">✕</button>
+    <button type="button" class="modal-close" onclick="closeAccountSettingsModal()">✕</button>
     <div class="modal-title">アカウント設定</div>
 
-    <div class="avatar-picker" style="margin-bottom:20px">
-      <div class="avatar-preview" id="settings-avatar-preview"></div>
-      <div class="avatar-actions">
-        <button class="avatar-upload-btn" onclick="document.getElementById('settings-avatar-input').click()">
-          📷 アイコンを変更
-        </button>
-        <input type="file" id="settings-avatar-input" accept="image/*" style="display:none" onchange="onAvatarChange(event,'settings-avatar-preview','settings-avatar-data')">
-        <input type="hidden" id="settings-avatar-data">
+    <form onsubmit="event.preventDefault(); saveAccountSettings();">
+      <div class="avatar-picker" style="margin-bottom:20px">
+        <div class="avatar-preview" id="settings-avatar-preview"></div>
+        <div class="avatar-actions">
+          <button type="button" class="avatar-upload-btn" onclick="document.getElementById('settings-avatar-input').click()">
+            アイコンを変更
+          </button>
+          <input type="file" id="settings-avatar-input" accept="image/png,image/jpeg,image/webp,image/gif" style="display:none" onchange="onAvatarChange(event,'settings-avatar-preview','settings-avatar-data')">
+          <input type="hidden" id="settings-avatar-data">
+        </div>
       </div>
-    </div>
 
-    <div class="form-group">
-      <label class="form-label">表示名（ユーザー名）</label>
-      <input class="form-input" id="settings-username-display" type="text" disabled style="color:var(--muted)">
-    </div>
+      <div class="form-group">
+        <label class="form-label" for="settings-username-display">表示名（ユーザー名）</label>
+        <input class="form-input" id="settings-username-display" type="text" disabled style="color:var(--muted)">
+      </div>
 
-    <div class="form-group">
-      <label class="form-label">新しいパスワード（変更する場合）</label>
-      <input class="form-input" id="settings-new-password" type="password" placeholder="空白で変更なし">
-    </div>
+      <div class="form-group">
+        <label class="form-label" for="settings-current-password">現在のパスワード（パスワード変更時は必須）</label>
+        <input class="form-input" id="settings-current-password" type="password" placeholder="変更しない場合は空欄" autocomplete="current-password">
+      </div>
 
-    <div class="form-error" id="settings-error"></div>
+      <div class="form-group">
+        <label class="form-label" for="settings-new-password">新しいパスワード（8文字以上）</label>
+        <input class="form-input" id="settings-new-password" type="password" placeholder="空白で変更なし" autocomplete="new-password" maxlength="128">
+      </div>
 
-    <div style="display:flex;justify-content:space-between;margin-top:16px;align-items:center">
-      <button class="btn-danger" onclick="confirmDeleteAccount()">アカウントを削除</button>
-      <button class="btn-primary" style="width:auto;padding:0 20px" onclick="saveAccountSettings()">保存</button>
-    </div>
+      <div class="form-error" id="settings-error"></div>
+
+      <div style="display:flex;justify-content:space-between;margin-top:16px;align-items:center">
+        <button type="button" class="btn-danger" onclick="confirmDeleteAccount()">アカウントを削除</button>
+        <button type="submit" class="btn-primary" style="width:auto;padding:0 20px">保存</button>
+      </div>
+    </form>
   </div>
 </div>
 
@@ -933,12 +944,9 @@ function renderAccountNav() {
 
   if (user) {
     const initials = user.username.slice(0,2).toUpperCase();
-    const avatarHtml = user.icon
-      ? `<img src="${user.icon}" alt="">`
-      : initials;
-    navAvatar.innerHTML = avatarHtml;
+    setAvatarNode(navAvatar, user.icon, initials);
     navLabel.textContent = user.username;
-    ddAvatar.innerHTML = avatarHtml;
+    setAvatarNode(ddAvatar, user.icon, initials);
     ddName.textContent = user.username;
     ddDevBadge.style.display = (typeof TC_ACCOUNT.isDev === 'function' && TC_ACCOUNT.isDev(user.username)) ? 'inline-block' : 'none';
     ddRole.textContent = 'ログイン中';
@@ -963,11 +971,29 @@ function closeAccountDropdown() {
   document.getElementById('account-dropdown').classList.remove('open');
 }
 
+function setAvatarNode(el, iconUrl, fallbackText) {
+  if (!el) return;
+  el.textContent = '';
+  if (iconUrl && /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,/i.test(iconUrl)) {
+    const img = document.createElement('img');
+    img.src = iconUrl;
+    img.alt = '';
+    el.appendChild(img);
+  } else {
+    el.textContent = fallbackText;
+  }
+}
+
 function openAccountModal() {
   closeAccountDropdown();
   document.getElementById('account-modal').classList.add('open');
   document.getElementById('login-error').textContent = '';
   document.getElementById('reg-error').textContent = '';
+  document.getElementById('login-password').value = '';
+  setTimeout(() => {
+    const isReg = document.getElementById('tab-register')?.classList.contains('active');
+    document.getElementById(isReg ? 'reg-username' : 'login-username')?.focus();
+  }, 20);
 }
 function closeAccountModal(e) {
   if (e && e.target !== document.getElementById('account-modal')) return;
@@ -977,6 +1003,7 @@ function switchAccountTab(tab) {
   document.querySelectorAll('.modal-tab').forEach((t,i) => t.classList.toggle('active', (tab==='login'&&i===0)||(tab==='register'&&i===1)));
   document.getElementById('tab-login').classList.toggle('active', tab==='login');
   document.getElementById('tab-register').classList.toggle('active', tab==='register');
+  setTimeout(() => document.getElementById(tab === 'register' ? 'reg-username' : 'login-username')?.focus(), 20);
 }
 
 async function doLogin() {
@@ -984,8 +1011,10 @@ async function doLogin() {
   const p = document.getElementById('login-password').value;
   const err = document.getElementById('login-error');
   err.textContent = '';
+  if (!u || !p) { err.textContent = 'ユーザー名とパスワードを入力してください'; return; }
   try {
     await TC_ACCOUNT.login(u, p);
+    document.getElementById('login-password').value = '';
     document.getElementById('account-modal').classList.remove('open');
     renderAccountNav();
     applyBgFromAccount();
@@ -1000,13 +1029,15 @@ async function doRegister() {
   const err = document.getElementById('reg-error');
   err.textContent = '';
   if (!u) { err.textContent = 'ユーザー名を入力してください'; return; }
-  if (p.length < 6) { err.textContent = 'パスワードは6文字以上にしてください'; return; }
+  if (p.length < 8) { err.textContent = 'パスワードは8文字以上にしてください'; return; }
   if (p !== p2)     { err.textContent = 'パスワードが一致しません'; return; }
   try {
     await TC_ACCOUNT.createAccount(u, p, icon);
-    await TC_ACCOUNT.login(u, p);
+    document.getElementById('reg-password').value = '';
+    document.getElementById('reg-password2').value = '';
     document.getElementById('account-modal').classList.remove('open');
     renderAccountNav();
+    applyBgFromAccount();
   } catch(e) { err.textContent = e.message; }
 }
 
@@ -1020,11 +1051,18 @@ async function doLogout() {
 function onAvatarChange(event, previewId, dataId) {
   const file = event.target.files[0];
   if (!file) return;
+  if (!/^image\/(?:png|jpeg|webp|gif)$/i.test(file.type)) {
+    alert('PNG / JPEG / WebP / GIF のみ選択できます');
+    return;
+  }
+  if (file.size > 380 * 1024) {
+    alert('アイコン画像は 380KB 以下にしてください');
+    return;
+  }
   const reader = new FileReader();
   reader.onload = e => {
     const data = e.target.result;
-    const preview = document.getElementById(previewId);
-    preview.innerHTML = `<img src="${data}" alt="">`;
+    setAvatarNode(document.getElementById(previewId), data, '?');
     document.getElementById(dataId).value = data;
   };
   reader.readAsDataURL(file);
@@ -1034,10 +1072,10 @@ function openAccountSettingsModal() {
   const user = TC_ACCOUNT.currentAccount();
   if (!user) return;
   document.getElementById('settings-username-display').value = user.username;
+  document.getElementById('settings-current-password').value = '';
   document.getElementById('settings-new-password').value = '';
   document.getElementById('settings-error').textContent = '';
-  const preview = document.getElementById('settings-avatar-preview');
-  preview.innerHTML = user.icon ? `<img src="${user.icon}" alt="">` : user.username.slice(0,2).toUpperCase();
+  setAvatarNode(document.getElementById('settings-avatar-preview'), user.icon, user.username.slice(0,2).toUpperCase());
   document.getElementById('settings-avatar-data').value = user.icon || '';
   document.getElementById('acct-settings-modal').classList.add('open');
 }
@@ -1046,19 +1084,27 @@ function closeAccountSettingsModal(e) {
   document.getElementById('acct-settings-modal').classList.remove('open');
 }
 async function saveAccountSettings() {
+  const curPass = document.getElementById('settings-current-password').value;
   const newPass = document.getElementById('settings-new-password').value;
   const newIcon = document.getElementById('settings-avatar-data').value || null;
   const err = document.getElementById('settings-error');
   err.textContent = '';
   const fields = { icon: newIcon };
   if (newPass) {
-    if (newPass.length < 6) { err.textContent = 'パスワードは6文字以上にしてください'; return; }
-
+    if (!curPass) { err.textContent = '現在のパスワードを入力してください'; return; }
+    if (newPass.length < 8) { err.textContent = '新しいパスワードは8文字以上にしてください'; return; }
+    fields.currentPassword = curPass;
     fields.password = newPass;
   }
-  await TC_ACCOUNT.updateAccount(fields);
-  document.getElementById('acct-settings-modal').classList.remove('open');
-  renderAccountNav();
+  try {
+    await TC_ACCOUNT.updateAccount(fields);
+    document.getElementById('settings-current-password').value = '';
+    document.getElementById('settings-new-password').value = '';
+    document.getElementById('acct-settings-modal').classList.remove('open');
+    renderAccountNav();
+  } catch (e) {
+    err.textContent = e.message || '更新に失敗しました';
+  }
 }
 async function confirmDeleteAccount() {
   const user = TC_ACCOUNT.currentAccount();
@@ -1075,6 +1121,7 @@ async function confirmDeleteAccount() {
 
 const BG_PRESETS = [
   { label: 'なし', value: null },
+  { label: '星雲', value: '/backgrounds/nebula.jpg' },
   { label: '宇宙', value: 'https://images.unsplash.com/photo-1506318137071-a8e063b4bec0?w=1920&q=80' },
   { label: '山', value: 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=1920&q=80' },
   { label: '海', value: 'https://images.unsplash.com/photo-1505118380757-91f5f5632de0?w=1920&q=80' },
@@ -1083,6 +1130,7 @@ const BG_PRESETS = [
 ];
 const BG_THUMBS = [
   null,
+  '/backgrounds/nebula.jpg',
   'https://images.unsplash.com/photo-1506318137071-a8e063b4bec0?w=200&q=60',
   'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=200&q=60',
   'https://images.unsplash.com/photo-1505118380757-91f5f5632de0?w=200&q=60',
@@ -1125,6 +1173,14 @@ function selectBgPreset(value, el) {
 function onBgUpload(event) {
   const file = event.target.files[0];
   if (!file) return;
+  if (!/^image\/(?:png|jpeg|webp|gif)$/i.test(file.type)) {
+    alert('PNG / JPEG / WebP / GIF のみ選択できます');
+    return;
+  }
+  if (file.size > 750 * 1024) {
+    alert('背景画像は 750KB 以下にしてください');
+    return;
+  }
   const reader = new FileReader();
   reader.onload = e => {
     _pendingBg = e.target.result;
@@ -1136,7 +1192,11 @@ function onBgUpload(event) {
       custom.className = 'bg-option bg-custom';
       grid.appendChild(custom);
     }
-    custom.innerHTML = `<img src="${_pendingBg}" alt="カスタム">`;
+    custom.textContent = '';
+    const img = document.createElement('img');
+    img.src = _pendingBg;
+    img.alt = 'カスタム';
+    custom.appendChild(img);
     document.querySelectorAll('.bg-option').forEach(o => o.classList.remove('selected'));
     custom.classList.add('selected');
     custom.onclick = () => { _pendingBg = e.target.result; document.querySelectorAll('.bg-option').forEach(o=>o.classList.remove('selected')); custom.classList.add('selected'); };
@@ -1149,12 +1209,18 @@ async function applyBg() {
   applyBgFromAccount();
   closeBgModal();
 }
+function isSafeBgUrl(bg) {
+  if (typeof bg !== 'string' || !bg || /[\r\n"'()<>\\]/.test(bg)) return false;
+  return /^\/backgrounds\/[a-zA-Z0-9._-]+\.(?:png|jpe?g|webp|gif)$/i.test(bg) ||
+    /^https:\/\//i.test(bg) ||
+    /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,/i.test(bg);
+}
 function applyBgFromAccount() {
   const bg = TC_ACCOUNT.getBg();
   const layer = document.getElementById('bg-layer');
   const overlay = document.getElementById('bg-overlay');
-  if (bg) {
-    layer.style.backgroundImage = `url('${bg}')`;
+  if (bg && isSafeBgUrl(bg)) {
+    layer.style.backgroundImage = `url("${bg}")`;
     layer.classList.add('visible');
     overlay.classList.add('visible');
     document.body.classList.add('has-bg-image');

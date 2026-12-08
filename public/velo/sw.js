@@ -27,6 +27,16 @@ const xr = new UVServiceWorker();
   const MUX_TYPE_CANCEL = 6;
   const _te = new TextEncoder();
   const _td = new TextDecoder();
+  const _MUX_SUPPORTED_ENCODINGS = (() => {
+    const out = [];
+    if (typeof DecompressionStream === 'function') {
+      for (const enc of ['gzip', 'deflate']) {
+        try { new DecompressionStream(enc); out.push(enc); } catch (e) {}
+      }
+    }
+    return out;
+  })();
+  const _MUX_ENC_SET = new Set(_MUX_SUPPORTED_ENCODINGS);
   let _muxWs = null;
   let _muxNextId = 1;
   let _muxBackoffUntil = 0;
@@ -105,10 +115,14 @@ const xr = new UVServiceWorker();
                   }
                 },
               });
+              if (meta.muxEncoding && _MUX_ENC_SET.has(meta.muxEncoding)) {
+                body = body.pipeThrough(new DecompressionStream(meta.muxEncoding));
+              }
             }
+            const resolvedUrl = meta.finalUrl || st.url;
             const out = new Response(body, { status, statusText: meta.statusText || '', headers: respHeaders });
             Object.defineProperty(out, 'rawHeaders', { value: rawHeaders, configurable: true });
-            Object.defineProperty(out, 'finalURL', { value: st.url, configurable: true });
+            Object.defineProperty(out, 'finalURL', { value: resolvedUrl, configurable: true });
             st.headersResolved = true;
             st.resolveHeaders(out);
           } catch (err) {
@@ -163,11 +177,14 @@ const xr = new UVServiceWorker();
     }
   }
 
-  function _muxFetch(urlHref, method, headersObj) {
+  function _muxFetch(urlHref, method, headersObj, followRedirects) {
     const ws = _ensureMuxSocket();
     if (!ws || ws.readyState !== WebSocket.OPEN) return null;
     const id = (_muxNextId = (_muxNextId + 1) & 0x7fffffff) || 1;
-    const metaBytes = _te.encode(JSON.stringify({ url: urlHref, method, headers: headersObj }));
+    const metaPayload = { url: urlHref, method, headers: headersObj };
+    if (_MUX_SUPPORTED_ENCODINGS.length) metaPayload.acceptMuxEnc = _MUX_SUPPORTED_ENCODINGS;
+    if (followRedirects) metaPayload.followRedirects = true;
+    const metaBytes = _te.encode(JSON.stringify(metaPayload));
     const frame = new Uint8Array(9 + metaBytes.length);
     const dv = new DataView(frame.buffer);
     dv.setUint8(0, MUX_TYPE_REQ);
@@ -249,9 +266,12 @@ const xr = new UVServiceWorker();
       }
       h['host'] = u.host;
       h['accept-encoding'] = 'gzip, deflate, br';
+      const destHdr = String(h['sec-fetch-dest'] || '').toLowerCase();
+      const canFollowSub = (method === 'GET' || method === 'HEAD') && !h['range'] && !!destHdr &&
+        destHdr !== 'document' && destHdr !== 'iframe' && destHdr !== 'frame';
 
       if ((method === 'GET' || method === 'HEAD') && !h['range']) {
-        const muxPromise = _muxFetch(u.href, method, h);
+        const muxPromise = _muxFetch(u.href, method, h, canFollowSub);
         if (muxPromise) {
           try {
             const muxOut = await muxPromise;
@@ -264,10 +284,12 @@ const xr = new UVServiceWorker();
         }
       }
 
-      const bareHeaders = splitBareHeaders({
+      const bareBase = {
         'x-bare-url': u.href,
         'x-bare-pass-status': '206, 304',
-      }, JSON.stringify(h));
+      };
+      if (canFollowSub) bareBase['x-velo-follow-redirects'] = '1';
+      const bareHeaders = splitBareHeaders(bareBase, JSON.stringify(h));
 
       const fetchInit = {
         method,
@@ -288,6 +310,7 @@ const xr = new UVServiceWorker();
       _lastTransport = 'bare';
       const status = Number(bareRes.headers.get('x-bare-status') || bareRes.status || 200);
       const statusText = bareRes.headers.get('x-bare-status-text') || '';
+      const finalUrl = bareRes.headers.get('x-velo-final-url') || u.href;
       const rawHeaders = readBareResponseHeaders(bareRes.headers);
 
       const respHeaders = new Headers();
@@ -302,7 +325,7 @@ const xr = new UVServiceWorker();
       const body = NULL_BODY_STATUS.has(status) ? null : bareRes.body;
       const out = new Response(body, { status, statusText, headers: respHeaders });
       Object.defineProperty(out, 'rawHeaders', { value: rawHeaders, configurable: true });
-      Object.defineProperty(out, 'finalURL', { value: u.href, configurable: true });
+      Object.defineProperty(out, 'finalURL', { value: finalUrl, configurable: true });
       return out;
     } catch (e) {
       return origBareFetch(remote, init);
@@ -310,6 +333,12 @@ const xr = new UVServiceWorker();
   };
 
   self.__xr1EnsureMux = _ensureMuxSocket;
+  self.__veloMuxFetch = (urlHref, method, headersObj, followRedirects) => {
+    const p = _muxFetch(urlHref, method, headersObj, followRedirects);
+    if (!p) return null;
+    return p.then((r) => { _muxRequests++; _lastTransport = 'mux'; return r; });
+  };
+  self.__veloCountBare = () => { _bareRequests++; _lastTransport = 'bare'; };
   self.__veloGetTransportStats = () => {
     let muxState = 'closed';
     if (_muxWs) {
@@ -875,6 +904,12 @@ xr.on('beforemod', async (event) => {
     const req = resCtx.request && resCtx.request.request;
     const dest = (req && req.destination) || '';
     const targetUrl = resCtx.url instanceof URL ? resCtx.url : new URL(String(resCtx.url));
+    if (resCtx.raw && resCtx.raw.finalURL && dest !== 'document' && dest !== 'iframe' && dest !== 'frame') {
+      try {
+        const resolvedBase = new URL(String(resCtx.raw.finalURL));
+        if (resolvedBase.href !== targetUrl.href) resCtx.base = resolvedBase;
+      } catch (e) {}
+    }
     const ct = String(resCtx.getHeader('content-type') || '');
 
     if (resCtx.headers['set-cookie'] && resCtx.ultraviolet && resCtx.ultraviolet.cookie) {
@@ -996,6 +1031,10 @@ xr.on('response', (event) => {
       if (refreshHdr) {
         const targetUrl = (resCtx.request && resCtx.request.url) ? String(resCtx.request.url) : '';
         if (targetUrl) resCtx.headers['refresh'] = _veloRewriteRefreshValue(refreshHdr, targetUrl);
+      }
+      if (typeof resCtx.body === 'string' && self.TCAdblock && typeof self.TCAdblock.injectHtmlSync === 'function') {
+        const targetHref = (resCtx.request && resCtx.request.url) ? String(resCtx.request.url) : '';
+        resCtx.body = self.TCAdblock.injectHtmlSync(resCtx.body, targetHref);
       }
     }
 
@@ -1166,81 +1205,128 @@ async function fastFetchMediaAsset(req, remote, dest) {
   const acceptVal = (req.headers && req.headers.get('accept')) ||
     (dest === 'image' ? 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8' : '*/*');
 
-  for (let hop = 0; hop < 4; hop++) {
-    const upHeaders = {
-      host: curUrl.host,
-      accept: acceptVal,
-      'accept-encoding': 'gzip, deflate, br',
-      'user-agent': (self.navigator && self.navigator.userAgent) || UA_DESKTOP,
-    };
-    if (refStr) {
-      try {
-
-        upHeaders.referer = FAST_CDN_HOST_RE.test(curUrl.hostname)
-          ? (new URL(refStr).origin + '/')
-          : refStr;
-      } catch (e) {}
-    }
-    if (curUrl.protocol === 'https:') {
-      upHeaders['sec-fetch-dest'] = dest;
-      upHeaders['sec-fetch-mode'] = 'no-cors';
-      upHeaders['sec-fetch-site'] = 'cross-site';
-      if (dest === 'font') upHeaders.priority = 'u=1';
-    }
-
-    const bareRes = await fetch('/bare/v3/', {
-      method: 'GET',
-      headers: {
-        'x-bare-url': curUrl.href,
-        'x-bare-headers': JSON.stringify(upHeaders),
-      },
-    });
-    const status = Number(bareRes.headers.get('x-bare-status') || bareRes.status || 200);
-    let rawHdrs = {};
+  const upHeaders = {
+    host: curUrl.host,
+    accept: acceptVal,
+    'accept-encoding': 'gzip, deflate, br',
+    'user-agent': (self.navigator && self.navigator.userAgent) || UA_DESKTOP,
+  };
+  if (refStr) {
     try {
-      rawHdrs = JSON.parse(bareRes.headers.get('x-bare-headers') || '{}');
+      upHeaders.referer = FAST_CDN_HOST_RE.test(curUrl.hostname)
+        ? (new URL(refStr).origin + '/')
+        : refStr;
     } catch (e) {}
+  }
+  if (curUrl.protocol === 'https:') {
+    upHeaders['sec-fetch-dest'] = dest;
+    upHeaders['sec-fetch-mode'] = 'no-cors';
+    upHeaders['sec-fetch-site'] = 'cross-site';
+    if (dest === 'font') upHeaders.priority = 'u=1';
+  }
 
-    if ((status === 301 || status === 302 || status === 303 || status === 307 || status === 308)) {
-      const locKey = Object.keys(rawHdrs).find((k) => k.toLowerCase() === 'location');
-      const locVal = locKey ? (Array.isArray(rawHdrs[locKey]) ? rawHdrs[locKey][0] : rawHdrs[locKey]) : '';
-      if (locVal) {
-        try {
-          curUrl = new URL(String(locVal), curUrl.href);
-          continue;
-        } catch (e) {
-          return null;
-        }
-      }
-      return null;
-    }
-
-    if (status === 401 || status === 403 || status >= 500) return null;
-
+  const sanitizeMediaHeaders = (srcHdrs) => {
     const outHeaders = new Headers();
-    for (const [k, v] of Object.entries(rawHdrs)) {
-      const lk = k.toLowerCase();
+    const applyPair = (k, v) => {
+      const lk = String(k).toLowerCase();
       if (
         lk === 'content-encoding' || lk === 'transfer-encoding' || lk === 'set-cookie' ||
         lk === 'content-security-policy' || lk === 'cross-origin-resource-policy' ||
         lk === 'x-frame-options' || lk === 'strict-transport-security'
-      ) continue;
+      ) return;
       if (Array.isArray(v)) {
-        for (const item of v) outHeaders.append(k, String(item));
+        for (const item of v) { try { outHeaders.append(k, String(item)); } catch (e) {} }
       } else if (v != null) {
-        outHeaders.set(k, String(v));
+        try { outHeaders.set(k, String(v)); } catch (e) {}
       }
+    };
+    if (srcHdrs && typeof srcHdrs.forEach === 'function') {
+      srcHdrs.forEach((v, k) => applyPair(k, v));
+    } else if (srcHdrs && typeof srcHdrs === 'object') {
+      for (const [k, v] of Object.entries(srcHdrs)) applyPair(k, v);
     }
     outHeaders.set('access-control-allow-origin', '*');
     outHeaders.set('access-control-allow-credentials', 'true');
-    const nullBody = status === 204 || status === 304;
-    return new Response(nullBody ? null : bareRes.body, {
-      status,
-      statusText: bareRes.headers.get('x-bare-status-text') || '',
-      headers: outHeaders,
-    });
+    return outHeaders;
+  };
+
+  if (typeof self.__veloMuxFetch === 'function') {
+    const muxPromise = self.__veloMuxFetch(curUrl.href, 'GET', upHeaders, true);
+    if (muxPromise) {
+      try {
+        const muxRes = await muxPromise;
+        const st = muxRes.status || 200;
+        if (st === 401 || st === 403 || st >= 500 || (st >= 300 && st < 400)) return null;
+        if (muxRes.rawHeaders && muxRes.rawHeaders['set-cookie']) return null;
+        const outHeaders = sanitizeMediaHeaders(muxRes.rawHeaders || muxRes.headers);
+        const nullBody = st === 204 || st === 304;
+        return new Response(nullBody ? null : muxRes.body, {
+          status: st,
+          statusText: muxRes.statusText || '',
+          headers: outHeaders,
+        });
+      } catch (e) {}
+    }
   }
-  return null;
+
+  const bareRes = await fetch('/bare/v3/', {
+    method: 'GET',
+    headers: {
+      'x-bare-url': curUrl.href,
+      'x-velo-follow-redirects': '1',
+      'x-bare-headers': JSON.stringify(upHeaders),
+    },
+  });
+  if (typeof self.__veloCountBare === 'function') self.__veloCountBare();
+  const status = Number(bareRes.headers.get('x-bare-status') || bareRes.status || 200);
+  if (status === 401 || status === 403 || status >= 500 || (status >= 300 && status < 400)) return null;
+  let rawHdrs = {};
+  try {
+    rawHdrs = JSON.parse(bareRes.headers.get('x-bare-headers') || '{}');
+  } catch (e) {}
+  if (rawHdrs['set-cookie'] || rawHdrs['Set-Cookie']) return null;
+
+  const outHeaders = sanitizeMediaHeaders(rawHdrs);
+  const nullBody = status === 204 || status === 304;
+  return new Response(nullBody ? null : bareRes.body, {
+    status,
+    statusText: bareRes.headers.get('x-bare-status-text') || '',
+    headers: outHeaders,
+  });
+}
+
+async function conditionalAssetCheck(remote, etag, lastMod) {
+  let u;
+  try { u = new URL(remote); } catch (e) { return 0; }
+  const h = {
+    host: u.host,
+    'user-agent': (self.navigator && self.navigator.userAgent) || UA_DESKTOP,
+  };
+  if (etag) h['if-none-match'] = etag;
+  if (lastMod) h['if-modified-since'] = lastMod;
+  if (typeof self.__veloMuxFetch === 'function') {
+    const mp = self.__veloMuxFetch(u.href, 'HEAD', h, true);
+    if (mp) {
+      try {
+        const mr = await mp;
+        return mr.status || 0;
+      } catch (e) {}
+    }
+  }
+  try {
+    const br = await fetch('/bare/v3/', {
+      method: 'HEAD',
+      headers: {
+        'x-bare-url': u.href,
+        'x-bare-pass-status': '206, 304',
+        'x-velo-follow-redirects': '1',
+        'x-bare-headers': JSON.stringify(h),
+      },
+    });
+    return Number(br.headers.get('x-bare-status') || br.status || 0);
+  } catch (e) {
+    return 0;
+  }
 }
 
 async function handleRequest(event) {
@@ -1362,7 +1448,23 @@ async function handleRequest(event) {
           const prefetched = await self.TCSwCache.takePrefetchNav(remote);
           if (prefetched) return prefetched;
         }
-        const cached = await self.TCSwCache.matchAsset(proxied.request, remote);
+        const cached = await self.TCSwCache.matchAsset(proxied.request, remote, {
+          waitUntil: (p) => event.waitUntil(p),
+          revalidate: async ({ etag, lastMod }) => {
+            if (etag || lastMod) {
+              const condSt = await conditionalAssetCheck(remote, etag, lastMod);
+              if (condSt === 304) return { notModified: true };
+              if (condSt === 404 || condSt === 410) return { gone: true };
+            }
+            if (proxied.request.method === 'GET' && (dest === 'image' || dest === 'font')) {
+              const fastBg = await fastFetchMediaAsset(proxied.request, remote, dest);
+              if (fastBg) return { response: fastBg };
+            }
+            const freshRes = await xr.fetch(proxied);
+            if (freshRes && (freshRes.status === 404 || freshRes.status === 410)) return { gone: true };
+            return { response: freshRes };
+          },
+        });
         if (cached) return cached;
         if (self.__tcCookieInvalidate && proxied.request.method !== 'GET') {
           self.__tcCookieInvalidate();

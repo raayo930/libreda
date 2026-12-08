@@ -168,6 +168,13 @@
     return tag + html;
   }
 
+  function injectHtmlSync(html, pageTarget) {
+    if (!enabled || !self.TC_AD_RULES || typeof html !== 'string' || !html) return html;
+    if (isYoutubeHost(pageTarget) || isChallengeOrAuth(pageTarget) || hostDisabled(pageTarget)) return html;
+    if (html.indexOf('id="tc-adblock-sw"') !== -1) return html;
+    return injectStyle(html);
+  }
+
   async function wrap(event, run, cfg) {
     if (!loaded) await load();
     if (!enabled || !self.TC_AD_RULES) return run();
@@ -190,20 +197,12 @@
         }
       }
     }
-    var res = await run();
-    try {
-
-      var pageTarget = inProxy ? decodeTarget(req.url, cfg) : null;
-      if (inProxy && (dest === 'document' || dest === 'iframe' || dest === 'frame') && res && res.status === 200 && isHtml(res) &&
-          !isYoutubeHost(pageTarget) && !isChallengeOrAuth(pageTarget) && !hostDisabled(pageTarget)) {
-        var text = await res.text();
-        var headers = new Headers(res.headers);
-        headers.delete('content-length');
-        return new Response(injectStyle(text), { status: res.status, statusText: res.statusText, headers: headers });
-      }
-    } catch (e) {}
-    return res;
+    return run();
   }
 
-  self.TCAdblock = { wrap: wrap, isEnabled: async function () { if (!loaded) await load(); return enabled; } };
+  self.TCAdblock = {
+    wrap: wrap,
+    injectHtmlSync: injectHtmlSync,
+    isEnabled: async function () { if (!loaded) await load(); return enabled; },
+  };
 })();

@@ -8,7 +8,11 @@
   var MAX_BYTES = 8 * 1024 * 1024;
   var MAX_MEDIA_BYTES = 3 * 1024 * 1024;
   var EXPIRES_HEADER = 'x-tc-cache-expires';
+  var SWR_HEADER = 'x-tc-cache-swr';
+  var ETAG_HEADER = 'x-tc-cache-etag';
+  var LM_HEADER = 'x-tc-cache-lm';
   var noStoreUrls = new Set();
+  var revalidatingKeys = new Set();
   var putCount = 0;
 
   var _runtimeCachePromise = null;
@@ -41,25 +45,37 @@
   var ramBytes = 0;
   var cacheHits = 0;
   var cacheMisses = 0;
+  var swrHits = 0;
 
-  function ramGet(key) {
+  function ramLookup(key) {
     var entry = ramMap.get(key);
     if (!entry) return null;
-    if (entry.exp <= Date.now()) {
+    var now = Date.now();
+    var maxExp = entry.swrExp || entry.exp || 0;
+    if (maxExp <= now) {
       ramMap.delete(key);
       ramBytes -= entry.size;
       return null;
     }
     ramMap.delete(key);
     ramMap.set(key, entry);
-    return new Response(entry.buf, {
-      status: entry.status,
-      statusText: entry.statusText,
-      headers: new Headers(entry.headers),
-    });
+    return {
+      fresh: now < entry.exp,
+      entry: entry,
+      response: new Response(entry.buf, {
+        status: entry.status,
+        statusText: entry.statusText,
+        headers: new Headers(entry.headers),
+      }),
+    };
   }
 
-  function ramSet(key, buf, status, statusText, headersList, exp) {
+  function ramGet(key) {
+    var hit = ramLookup(key);
+    return (hit && hit.fresh) ? hit.response : null;
+  }
+
+  function ramSet(key, buf, status, statusText, headersList, exp, swrExp, etag, lastMod) {
     if (!buf || buf.byteLength > RAM_MAX_SINGLE) return;
     var old = ramMap.get(key);
     if (old) {
@@ -72,7 +88,17 @@
       ramMap.delete(k0);
       if (v0) ramBytes -= v0.size;
     }
-    ramMap.set(key, { buf: buf, size: buf.byteLength, status: status, statusText: statusText, headers: headersList, exp: exp });
+    ramMap.set(key, {
+      buf: buf,
+      size: buf.byteLength,
+      status: status,
+      statusText: statusText,
+      headers: headersList,
+      exp: exp,
+      swrExp: swrExp || exp,
+      etag: etag || '',
+      lastMod: lastMod || '',
+    });
     ramBytes += buf.byteLength;
   }
 
@@ -164,57 +190,165 @@
     return (dest === 'image' || dest === 'font') ? MAX_MEDIA_BYTES : MAX_BYTES;
   }
 
-  function cacheLifetime(res) {
-    if (res.status !== 200) return 0;
+  function computeCacheWindows(request, remote, res) {
+    if (!res || res.status !== 200) return { freshSec: 0, swrSec: 0 };
+    if (res.headers.has('set-cookie')) return { freshSec: 0, swrSec: 0 };
+    if (/accounts\.google\.com|challenges\.cloudflare\.com|\/cdn-cgi\//i.test(String(remote || ''))) {
+      return { freshSec: 0, swrSec: 0 };
+    }
     var cc = String(res.headers.get('cache-control') || '').toLowerCase();
-    if (/(^|,)\s*(no-store|no-cache|private)\b/.test(cc)) return 0;
+    if (/(^|,)\s*(no-store|private)\b/.test(cc)) return { freshSec: 0, swrSec: 0 };
     var vary = String(res.headers.get('vary') || '').toLowerCase();
-    if (/\*|cookie|authorization/.test(vary)) return 0;
+    if (/\*|cookie|authorization/.test(vary)) return { freshSec: 0, swrSec: 0 };
+
+    var hasNoCache = /(^|,)\s*(no-cache|must-revalidate)\b/.test(cc);
     var m = /(?:^|,)\s*(?:s-maxage|max-age)\s*=\s*(\d+)/.exec(cc);
-    var maxAge = m ? parseInt(m[1], 10) : 0;
-    if (!maxAge) {
+    var maxAge = m ? parseInt(m[1], 10) : -1;
+    var swrM = /(?:^|,)\s*stale-while-revalidate\s*=\s*(\d+)/.exec(cc);
+    var explicitSwr = swrM ? parseInt(swrM[1], 10) : 0;
+
+    if (maxAge < 0) {
       var expHdr = res.headers.get('expires');
       if (expHdr) {
         var expTs = Date.parse(expHdr);
-        if (!isNaN(expTs)) maxAge = Math.floor((expTs - Date.now()) / 1000);
+        if (!isNaN(expTs)) maxAge = Math.max(0, Math.floor((expTs - Date.now()) / 1000));
       }
     }
     var age = parseInt(res.headers.get('age') || '0', 10) || 0;
-    var life = Math.min(maxAge, MAX_AGE_CAP) - age;
-    return life >= MIN_MAX_AGE ? life : 0;
+    if (!hasNoCache && maxAge >= MIN_MAX_AGE) {
+      var life = Math.min(maxAge, MAX_AGE_CAP) - age;
+      if (life >= MIN_MAX_AGE) {
+        var swr = explicitSwr > 0 ? Math.min(explicitSwr, MAX_AGE_CAP) : Math.min(Math.max(life, 3600), 24 * 3600);
+        return { freshSec: life, swrSec: swr };
+      }
+    }
+
+    var hasValidator = !!(res.headers.get('etag') || res.headers.get('last-modified'));
+    if (hasValidator) {
+      return { freshSec: 20, swrSec: 12 * 3600 };
+    }
+
+    if (!hasNoCache && maxAge < 0) {
+      var dest = (request && request.destination) || '';
+      var remStr = String(remote || '');
+      if (dest === 'font' || /\.(?:woff2?|ttf|otf)(\?|$)/i.test(remStr) || /[._-][0-9a-f]{8,}\.(?:m?js|css|png|jpe?g|webp|avif|svg)(\?|$)/i.test(remStr)) {
+        return { freshSec: 3600, swrSec: 24 * 3600 };
+      }
+      if (dest === 'script' || dest === 'style' || dest === 'image') {
+        return { freshSec: 120, swrSec: 1800 };
+      }
+    }
+    return { freshSec: 0, swrSec: 0 };
   }
 
   function normalize(u) { try { return new URL(String(u)).href; } catch (e) { return String(u); } }
   function markNoStore(remote) { if (remote) noStoreUrls.add(normalize(remote)); }
 
-  async function matchAsset(request, remote) {
+  function stripInternalHeaders(srcHeaders) {
+    var headers = new Headers(srcHeaders);
+    headers.delete(EXPIRES_HEADER);
+    headers.delete(SWR_HEADER);
+    headers.delete(ETAG_HEADER);
+    headers.delete(LM_HEADER);
+    return headers;
+  }
+
+  function triggerSwrRevalidate(key, request, remote, meta, revalidateOpts) {
+    if (!revalidateOpts || typeof revalidateOpts.revalidate !== 'function') return;
+    if (revalidatingKeys.has(key)) return;
+    revalidatingKeys.add(key);
+    var job = (async function () {
+      try {
+        var out = await revalidateOpts.revalidate({
+          etag: (meta && meta.etag) || '',
+          lastMod: (meta && meta.lastMod) || '',
+        });
+        if (!out) return;
+        if (out.notModified) {
+          var nextExp = Date.now() + 300 * 1000;
+          var nextSwr = Date.now() + 12 * 3600 * 1000;
+          var ramEntry = ramMap.get(key);
+          if (ramEntry) {
+            ramEntry.exp = nextExp;
+            ramEntry.swrExp = nextSwr;
+          }
+          try {
+            var c = await getAssetCache();
+            var cur = await c.match(key);
+            if (cur) {
+              var buf = await cur.arrayBuffer();
+              var h = new Headers(cur.headers);
+              h.set(EXPIRES_HEADER, String(nextExp));
+              h.set(SWR_HEADER, String(nextSwr));
+              await c.put(key, new Response(buf, { status: cur.status, statusText: cur.statusText, headers: h }));
+            }
+          } catch (e) {}
+          return;
+        }
+        if (out.gone) {
+          var goneRam = ramMap.get(key);
+          if (goneRam) {
+            ramMap.delete(key);
+            ramBytes -= goneRam.size;
+          }
+          if (diskKnownKeys) diskKnownKeys.delete(key);
+          try { var cg = await getAssetCache(); await cg.delete(key); } catch (e) {}
+          return;
+        }
+        if (out.response && out.response.status === 200) {
+          storeAsset(request, remote, out.response);
+        }
+      } catch (e) {
+      } finally {
+        revalidatingKeys.delete(key);
+      }
+    })();
+    if (revalidateOpts.waitUntil) { try { revalidateOpts.waitUntil(job); } catch (e) {} }
+  }
+
+  async function matchAsset(request, remote, revalidateOpts) {
     if (!remote || !isAssetRequest(request)) return null;
     var key = assetKey(remote, request.destination);
-    var ramHit = ramGet(key);
-    if (ramHit) { cacheHits++; return ramHit; }
+    var ramHit = ramLookup(key);
+    if (ramHit) {
+      cacheHits++;
+      if (!ramHit.fresh) {
+        swrHits++;
+        triggerSwrRevalidate(key, request, remote, ramHit.entry, revalidateOpts);
+      }
+      return ramHit.response;
+    }
     if (diskIndexReady && diskKnownKeys && !diskKnownKeys.has(key)) { cacheMisses++; return null; }
     try {
       var c = await getAssetCache();
       var hit = await c.match(key);
       if (!hit) { cacheMisses++; return null; }
+      var now = Date.now();
       var exp = Number(hit.headers.get(EXPIRES_HEADER) || 0);
-      if (exp <= Date.now()) {
+      var swrExp = Number(hit.headers.get(SWR_HEADER) || exp);
+      var etag = hit.headers.get(ETAG_HEADER) || '';
+      var lastMod = hit.headers.get(LM_HEADER) || '';
+      if (swrExp <= now) {
         c.delete(key);
         if (diskKnownKeys) diskKnownKeys.delete(key);
         cacheMisses++;
         return null;
       }
       cacheHits++;
-      var headers = new Headers(hit.headers);
-      headers.delete(EXPIRES_HEADER);
+      var headers = stripInternalHeaders(hit.headers);
       var res = new Response(hit.body, { status: hit.status, statusText: hit.statusText, headers: headers });
 
       var clone = res.clone();
       clone.arrayBuffer().then(function (buf) {
         var hdrs = [];
         headers.forEach(function (v, k) { hdrs.push([k, v]); });
-        ramSet(key, buf, res.status, res.statusText, hdrs, exp);
+        ramSet(key, buf, res.status, res.statusText, hdrs, exp, swrExp, etag, lastMod);
       }).catch(function () {});
+
+      if (exp <= now) {
+        swrHits++;
+        triggerSwrRevalidate(key, request, remote, { etag: etag, lastMod: lastMod }, revalidateOpts);
+      }
       return res;
     } catch (e) {
       return null;
@@ -234,24 +368,32 @@
     try {
       if (!remote || !res || !isAssetRequest(request)) return res;
       var tainted = noStoreUrls.delete(String(remote)) | noStoreUrls.delete(normalize(remote));
-      var life = cacheLifetime(res);
-      if (tainted || !life) return res;
+      var win = computeCacheWindows(request, remote, res);
+      if (tainted || (!win.freshSec && !win.swrSec)) return res;
       var limit = maxBytesFor(request.destination);
       var len = Number(res.headers.get('content-length') || 0);
       if (len > limit) return res;
       var key = assetKey(remote, request.destination);
-      var exp = Date.now() + life * 1000;
+      var now = Date.now();
+      var exp = now + win.freshSec * 1000;
+      var swrExp = exp + win.swrSec * 1000;
+      var etag = res.headers.get('etag') || '';
+      var lastMod = res.headers.get('last-modified') || '';
       var copy = res.clone();
       var job = (async function () {
         var buf = await copy.arrayBuffer();
         if (buf.byteLength > limit) return;
+        var cleanHeaders = stripInternalHeaders(copy.headers);
         var hdrs = [];
-        copy.headers.forEach(function (v, k) { hdrs.push([k, v]); });
-        ramSet(key, buf, copy.status, copy.statusText, hdrs, exp);
-        var headers = new Headers(copy.headers);
-        headers.set(EXPIRES_HEADER, String(exp));
+        cleanHeaders.forEach(function (v, k) { hdrs.push([k, v]); });
+        ramSet(key, buf, copy.status, copy.statusText, hdrs, exp, swrExp, etag, lastMod);
+        var diskHeaders = new Headers(cleanHeaders);
+        diskHeaders.set(EXPIRES_HEADER, String(exp));
+        diskHeaders.set(SWR_HEADER, String(swrExp));
+        if (etag) diskHeaders.set(ETAG_HEADER, etag);
+        if (lastMod) diskHeaders.set(LM_HEADER, lastMod);
         var c = await getAssetCache();
-        await c.put(key, new Response(buf, { status: copy.status, statusText: copy.statusText, headers: headers }));
+        await c.put(key, new Response(buf, { status: copy.status, statusText: copy.statusText, headers: diskHeaders }));
         if (diskKnownKeys) diskKnownKeys.add(key);
         if (++putCount % 25 === 0) await trim(c);
       })().catch(function () {});
@@ -318,6 +460,7 @@
       ramBytes: ramBytes,
       diskItems: diskKnownKeys ? diskKnownKeys.size : 0,
       hits: cacheHits,
+      swrHits: swrHits,
       misses: cacheMisses,
     };
   }

@@ -1309,27 +1309,86 @@ function _isH2SafeBareV3Request(req) {
   return req.method === "GET" || req.method === "HEAD";
 }
 
+const MAX_SUB_REDIRECTS = 4;
+
+async function _upstreamFetchWithRedirects(initialUrl, method, baseReqHdrs, bodySlice, signal, followRedirects) {
+  let curUrl = initialUrl instanceof URL ? initialUrl : new URL(String(initialUrl));
+  let curHdrs = { ...baseReqHdrs };
+  const canFollow = !!followRedirects && (method === "GET" || method === "HEAD");
+  const maxHops = canFollow ? MAX_SUB_REDIRECTS : 0;
+
+  for (let hop = 0; ; hop++) {
+    if (curUrl.protocol !== "http:" && curUrl.protocol !== "https:") {
+      throw new Error("unsupported protocol");
+    }
+    if (isIP(curUrl.hostname) && isPrivateOrLoopbackIp(curUrl.hostname)) {
+      throw new Error("blocked ip");
+    }
+    const upRes = await undiciRequest(curUrl.href, {
+      method,
+      headers: curHdrs,
+      body: (method !== "GET" && method !== "HEAD" && bodySlice && bodySlice.length) ? bodySlice : undefined,
+      dispatcher: h2UpstreamAgent,
+      maxRedirections: 0,
+      headersTimeout: 25_000,
+      bodyTimeout: 60_000,
+      signal,
+    });
+    const st = upRes.statusCode || 200;
+    if (
+      hop < maxHops &&
+      (st === 301 || st === 302 || st === 303 || st === 307 || st === 308) &&
+      !upRes.headers["set-cookie"]
+    ) {
+      const rawLoc = upRes.headers["location"];
+      const locStr = Array.isArray(rawLoc) ? rawLoc[0] : rawLoc;
+      if (locStr) {
+        let nextUrl = null;
+        try { nextUrl = new URL(String(locStr), curUrl.href); } catch { nextUrl = null; }
+        if (
+          nextUrl &&
+          (nextUrl.protocol === "http:" || nextUrl.protocol === "https:") &&
+          !(isIP(nextUrl.hostname) && isPrivateOrLoopbackIp(nextUrl.hostname)) &&
+          !/accounts\.google\.com|challenges\.cloudflare\.com/i.test(nextUrl.hostname) &&
+          !nextUrl.pathname.startsWith("/cdn-cgi/")
+        ) {
+          try { await upRes.body.dump(); } catch {}
+          if (nextUrl.origin !== curUrl.origin) {
+            curHdrs = { ...curHdrs };
+            delete curHdrs["cookie"];
+            delete curHdrs["authorization"];
+            delete curHdrs["origin"];
+          }
+          curUrl = nextUrl;
+          continue;
+        }
+      }
+    }
+    return { upRes, finalUrl: curUrl.href };
+  }
+}
+
 async function _handleBareV3Http2(req, res, cacheKey) {
   const targetUrl = String(req.headers["x-bare-url"]);
   const u = new URL(targetUrl);
   if (isIP(u.hostname) && isPrivateOrLoopbackIp(u.hostname)) {
     throw new Error("blocked ip");
   }
+  const followRedirects = req.headers["x-velo-follow-redirects"] === "1";
   const reqHdrs = _sanitizeUpstreamReqHeaders(_readReqBareHeaders(req.headers));
   const ac = new AbortController();
   const onClose = () => { try { ac.abort(); } catch {} };
   req.once("aborted", onClose);
   res.once("close", () => { if (!res.writableEnded) onClose(); });
 
-  const upRes = await undiciRequest(u.href, {
-    method: req.method,
-    headers: reqHdrs,
-    dispatcher: h2UpstreamAgent,
-    maxRedirections: 0,
-    headersTimeout: 25_000,
-    bodyTimeout: 60_000,
-    signal: ac.signal,
-  });
+  const { upRes, finalUrl } = await _upstreamFetchWithRedirects(
+    u,
+    req.method,
+    reqHdrs,
+    undefined,
+    ac.signal,
+    followRedirects
+  );
 
   const upStatus = upRes.statusCode || 200;
   const upHeaders = {};
@@ -1351,6 +1410,7 @@ async function _handleBareV3Http2(req, res, cacheKey) {
   const outHeaders = {
     "x-bare-status": String(upStatus),
     "x-bare-status-text": "",
+    "x-velo-final-url": finalUrl,
     "x-libreda-upstream": "h2",
     "Cache-Control": "no-store, no-cache, must-revalidate",
     "Pragma": "no-cache",
@@ -1511,6 +1571,13 @@ xrMuxWss.on("connection", (ws) => {
     }
 
     const reqHdrs = _sanitizeUpstreamReqHeaders(meta.headers);
+    const clientEncSet = new Set(
+      Array.isArray(meta.acceptMuxEnc) ? meta.acceptMuxEnc.map((s) => String(s).toLowerCase()) : []
+    );
+    const followRedirects = !!meta.followRedirects;
+    if (clientEncSet.has("gzip")) {
+      reqHdrs["accept-encoding"] = clientEncSet.has("deflate") ? "gzip, deflate" : "gzip";
+    }
 
     const canCache = method === "GET"
       && !/accounts\.google\.com|challenges\.cloudflare\.com/i.test(u.hostname)
@@ -1527,8 +1594,12 @@ xrMuxWss.on("connection", (ws) => {
         const parsedUp = { ...(_parseUpstreamHeadersFromMap(hit.headers) || {}) };
         let bodyBuf = hit.body;
         const enc = String(hit.headers["content-encoding"] || parsedUp["content-encoding"] || "").toLowerCase().trim();
-        if (bodyBuf && bodyBuf.length > 0 && (enc === "gzip" || enc === "deflate" || enc === "br")) {
-
+        let muxEncoding = "";
+        if (bodyBuf && bodyBuf.length > 0 && (enc === "gzip" || enc === "deflate") && clientEncSet.has(enc)) {
+          muxEncoding = enc;
+          delete parsedUp["content-encoding"];
+          delete parsedUp["content-length"];
+        } else if (bodyBuf && bodyBuf.length > 0 && (enc === "gzip" || enc === "deflate" || enc === "br")) {
           try {
             const dec = enc === "gzip" ? createGunzip() : enc === "br" ? createBrotliDecompress() : createInflate();
             const outChunks = [];
@@ -1547,6 +1618,8 @@ xrMuxWss.on("connection", (ws) => {
           status: Number(hit.headers["x-bare-status"] || 200),
           statusText: "",
           headers: parsedUp,
+          muxEncoding,
+          finalUrl: hit.headers["x-velo-final-url"] || u.href,
         }));
         _muxSendFrame(ws, MUX_TYPE_HDR, streamId, null, hdrMeta);
         if (bodyBuf && bodyBuf.length > 0) {
@@ -1561,16 +1634,14 @@ xrMuxWss.on("connection", (ws) => {
     const ac = new AbortController();
     activeStreams.set(streamId, ac);
     try {
-      const upRes = await undiciRequest(u.href, {
+      const { upRes, finalUrl } = await _upstreamFetchWithRedirects(
+        u,
         method,
-        headers: reqHdrs,
-        body: (method !== "GET" && method !== "HEAD" && bodySlice && bodySlice.length) ? bodySlice : undefined,
-        dispatcher: h2UpstreamAgent,
-        maxRedirections: 0,
-        headersTimeout: 25_000,
-        bodyTimeout: 60_000,
-        signal: ac.signal,
-      });
+        reqHdrs,
+        bodySlice,
+        ac.signal,
+        followRedirects
+      );
       const upStatus = upRes.statusCode || 200;
       const upHeaders = {};
       for (const [k, v] of Object.entries(upRes.headers || {})) {
@@ -1578,9 +1649,10 @@ xrMuxWss.on("connection", (ws) => {
       }
 
       const rawEnc = String(Array.isArray(upHeaders["content-encoding"]) ? upHeaders["content-encoding"][0] : (upHeaders["content-encoding"] || "")).toLowerCase().trim();
-      const canDecompress = rawEnc === "gzip" || rawEnc === "deflate" || rawEnc === "br";
+      const passthroughEnc = (rawEnc === "gzip" || rawEnc === "deflate") && clientEncSet.has(rawEnc);
+      const serverDecompress = !passthroughEnc && (rawEnc === "gzip" || rawEnc === "deflate" || rawEnc === "br");
       const clientHeaders = { ...upHeaders };
-      if (canDecompress) {
+      if (passthroughEnc || serverDecompress) {
         delete clientHeaders["content-encoding"];
         delete clientHeaders["content-length"];
       }
@@ -1589,6 +1661,8 @@ xrMuxWss.on("connection", (ws) => {
         status: upStatus,
         statusText: "",
         headers: clientHeaders,
+        muxEncoding: passthroughEnc ? rawEnc : "",
+        finalUrl,
       }));
       _muxSendFrame(ws, MUX_TYPE_HDR, streamId, null, hdrMeta);
 
@@ -1598,34 +1672,63 @@ xrMuxWss.on("connection", (ws) => {
         return;
       }
 
-      const fakeOuter = { "x-bare-status": String(upStatus) };
-      _splitBareRespHeadersObj(fakeOuter, JSON.stringify(clientHeaders));
+      const fakeOuter = { "x-bare-status": String(upStatus), "x-velo-final-url": finalUrl };
+      if (passthroughEnc) fakeOuter["content-encoding"] = rawEnc;
+      _splitBareRespHeadersObj(fakeOuter, JSON.stringify(passthroughEnc ? upHeaders : clientHeaders));
       const ttlMs = (cacheKey && upStatus === 200) ? _bareCacheTtlMs(fakeOuter) : 0;
       let capture = ttlMs > 0;
       let chunks = [];
       let totalBytes = 0;
 
-      const streamSrc = canDecompress
+      const streamSrc = serverDecompress
         ? upRes.body.pipe(rawEnc === "gzip" ? createGunzip() : rawEnc === "br" ? createBrotliDecompress() : createInflate())
         : upRes.body;
 
       const isMuxHtml = upStatus === 200 && /text\/html/i.test(String(upHeaders["content-type"] || ""));
       if (isMuxHtml && upHeaders["link"]) {
-        _prewarmHtmlSubresources("", u.href, upHeaders["link"]);
+        _prewarmHtmlSubresources("", finalUrl, upHeaders["link"]);
       }
-      let muxHtmlBufs = isMuxHtml ? [] : null;
+      let muxHtmlBufs = (isMuxHtml && !passthroughEnc) ? [] : null;
       let muxHtmlBytes = 0;
       let muxHtmlPrewarmed = false;
+      let htmlPeekDec = null;
+      if (isMuxHtml && passthroughEnc) {
+        try {
+          const peekBufs = [];
+          let peekBytes = 0;
+          htmlPeekDec = rawEnc === "gzip" ? createGunzip() : createInflate();
+          htmlPeekDec.on("data", (dc) => {
+            if (muxHtmlPrewarmed) return;
+            peekBufs.push(dc);
+            peekBytes += dc.length;
+            if (peekBytes >= 32768) {
+              muxHtmlPrewarmed = true;
+              _prewarmHtmlSubresources(Buffer.concat(peekBufs, peekBytes).toString("utf8", 0, 65536), finalUrl, null);
+              try { htmlPeekDec.destroy(); } catch {}
+              htmlPeekDec = null;
+            }
+          });
+          htmlPeekDec.on("end", () => {
+            if (!muxHtmlPrewarmed && peekBytes > 0) {
+              muxHtmlPrewarmed = true;
+              _prewarmHtmlSubresources(Buffer.concat(peekBufs, peekBytes).toString("utf8", 0, 65536), finalUrl, null);
+            }
+          });
+          htmlPeekDec.on("error", () => { htmlPeekDec = null; });
+        } catch { htmlPeekDec = null; }
+      }
 
       for await (const chunk of streamSrc) {
         if (ws.readyState !== 1) break;
         const cbuf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-        if (isMuxHtml && !muxHtmlPrewarmed) {
+        if (htmlPeekDec && !muxHtmlPrewarmed) {
+          try { htmlPeekDec.write(cbuf); } catch { htmlPeekDec = null; }
+        } else if (muxHtmlBufs && !muxHtmlPrewarmed) {
           muxHtmlBufs.push(cbuf);
           muxHtmlBytes += cbuf.length;
           if (muxHtmlBytes >= 32768) {
             muxHtmlPrewarmed = true;
-            _prewarmHtmlSubresources(Buffer.concat(muxHtmlBufs, muxHtmlBytes).toString("utf8", 0, 65536), u.href, null);
+            _prewarmHtmlSubresources(Buffer.concat(muxHtmlBufs, muxHtmlBytes).toString("utf8", 0, 65536), finalUrl, null);
             muxHtmlBufs = null;
           }
         }
@@ -1640,8 +1743,12 @@ xrMuxWss.on("connection", (ws) => {
         }
         _muxSendFrame(ws, MUX_TYPE_DATA, streamId, cbuf);
       }
-      if (isMuxHtml && !muxHtmlPrewarmed && muxHtmlBufs && muxHtmlBytes > 0) {
-        _prewarmHtmlSubresources(Buffer.concat(muxHtmlBufs, muxHtmlBytes).toString("utf8", 0, 65536), u.href, null);
+      if (htmlPeekDec) {
+        try { htmlPeekDec.end(); } catch {}
+        htmlPeekDec = null;
+      }
+      if (muxHtmlBufs && !muxHtmlPrewarmed && muxHtmlBytes > 0) {
+        _prewarmHtmlSubresources(Buffer.concat(muxHtmlBufs, muxHtmlBytes).toString("utf8", 0, 65536), finalUrl, null);
       }
       if (capture && totalBytes > 0) {
         const fullBody = Buffer.concat(chunks, totalBytes);

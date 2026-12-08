@@ -29,6 +29,7 @@ var CSS_LIST = [
   '[id*="ad-wrap"]', '[id*="ad-area"]', '[id*="ad-box"]',
 
   '[id^="prm_ad_"]', '[id^="gladIL_"]', 'a.pr_url',
+  '[id^="vx_area_"]', '[id^="vx_load_"]', '[id^="vx_close_"]', '[class^="vx_ad_"]', '[class*=" vx_ad_"]',
   '[class*="exo-native"]', '[class*="exo_wrapper"]', '[class*="eas6a97888e"]',
   '[class*="tj-ad"]', '[id*="tj-ad"]', '[class*="trafficjunky"]', '[id*="trafficjunky"]',
   '[class*="juicyads"]', '[id*="juicyads"]',

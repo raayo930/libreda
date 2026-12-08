@@ -387,20 +387,151 @@ const TC_ACCOUNT = (() => {
     return p;
   }
 
+  function _cleanShortcuts(list) {
+    if (list === null) return null;
+    if (!Array.isArray(list)) return [];
+    const out = [];
+    for (let i = 0; i < list.length && out.length < 12; i++) {
+      const s = list[i];
+      if (!s || typeof s.url !== 'string') continue;
+      let url = s.url.trim();
+      if (!/^https?:\/\//i.test(url)) continue;
+      try {
+        const u = new URL(url);
+        if (u.protocol !== 'http:' && u.protocol !== 'https:') continue;
+        url = u.toString();
+      } catch { continue; }
+      let fav = '';
+      if (typeof s.favicon === 'string') {
+        const f = s.favicon.trim();
+        if (f.startsWith('/api/favicon?') || /^https?:\/\//i.test(f)) fav = f.slice(0, 512);
+      }
+      out.push({
+        id: String(s.id || ('sc-' + i + '-' + Date.now())).slice(0, 64),
+        name: String(s.name || url).trim().slice(0, 24) || 'Shortcut',
+        url,
+        favicon: fav,
+      });
+    }
+    return out;
+  }
+
+  function _cleanUserscripts(list) {
+    if (!Array.isArray(list)) return [];
+    const out = [];
+    for (let i = 0; i < list.length && out.length < 100; i++) {
+      const r = list[i];
+      if (!r || typeof r !== 'object') continue;
+      const type = r.type === 'js' ? 'js' : 'css';
+      const code = typeof r.code === 'string' ? r.code.slice(0, 50000) : '';
+      if (!code.trim()) continue;
+      out.push({
+        id: String(r.id || ('us_' + Date.now() + '_' + i)).slice(0, 64),
+        name: String(r.name || (type === 'css' ? 'カスタムCSS' : 'カスタムJS')).trim().slice(0, 80),
+        type,
+        host: String(r.host || '*').trim().slice(0, 200) || '*',
+        code,
+        enabled: r.enabled !== false,
+      });
+    }
+    return out;
+  }
+
+  function _cleanTabGroups(list) {
+    if (!Array.isArray(list)) return [];
+    const allowedColors = ['#8ab4f8', '#81c995', '#fdd663', '#f28b82', '#c58af9', '#9aa0a6'];
+    const seen = new Set();
+    const out = [];
+    for (let i = 0; i < list.length && out.length < 40; i++) {
+      const g = list[i];
+      if (!g || !g.id || !g.name) continue;
+      const id = String(g.id).slice(0, 64);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push({
+        id,
+        name: String(g.name).trim().slice(0, 24) || 'スペース',
+        color: allowedColors.includes(g.color) ? g.color : allowedColors[0],
+        theme: (g.theme === 'dark' || g.theme === 'light' || g.theme === 'custom') ? g.theme : '',
+      });
+    }
+    if (out.length > 0 && !out.some(g => g.id === 'default')) {
+      out.unshift({ id: 'default', name: 'メイン', color: '#8ab4f8', theme: '' });
+    }
+    return out;
+  }
+
+  function _cleanChromeGroups(list) {
+    if (!Array.isArray(list)) return [];
+    const allowedColors = ['#8ab4f8', '#81c995', '#fdd663', '#f28b82', '#c58af9', '#78d9ec', '#ff8bcb', '#9aa0a6'];
+    const seen = new Set();
+    const out = [];
+    for (let i = 0; i < list.length && out.length < 80; i++) {
+      const g = list[i];
+      if (!g || !g.id) continue;
+      const id = String(g.id).slice(0, 64);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push({
+        id,
+        title: String(g.title || '').slice(0, 24),
+        color: allowedColors.includes(g.color) ? g.color : allowedColors[0],
+        collapsed: !!g.collapsed,
+      });
+    }
+    return out;
+  }
+
+  function _cleanSiteZoom(map) {
+    const out = {};
+    if (!map || typeof map !== 'object' || Array.isArray(map)) return out;
+    const keys = Object.keys(map);
+    let count = 0;
+    for (let i = 0; i < keys.length && count < 500; i++) {
+      const host = String(keys[i] || '').trim().toLowerCase().replace(/^www\./, '').slice(0, 128);
+      if (!host) continue;
+      const val = Math.round(Number(map[keys[i]]));
+      if (!Number.isFinite(val)) continue;
+      const clamped = Math.max(25, Math.min(300, val));
+      if (clamped === 100) continue;
+      out[host] = clamped;
+      count++;
+    }
+    return out;
+  }
+
   const GUEST = {
-    getHistory:    () => { try { return JSON.parse(localStorage.getItem('tc_history') || '[]'); } catch { return []; } },
-    saveHistory:   (v) => localStorage.setItem('tc_history', JSON.stringify(v)),
-    getBookmarks:  () => { try { return JSON.parse(localStorage.getItem('tc_bookmarks') || '[]'); } catch { return []; } },
-    saveBookmarks: (v) => localStorage.setItem('tc_bookmarks', JSON.stringify(v)),
-    getTabs:       () => { try { return JSON.parse(localStorage.getItem('tc_tabs') || '[]'); } catch { return []; } },
-    saveTabs:      (v, ctr) => { localStorage.setItem('tc_tabs', JSON.stringify(v)); localStorage.setItem('tc_tabCounter', ctr); },
-    getTabCounter: () => parseInt(localStorage.getItem('tc_tabCounter') || '0'),
-    getActiveTab:  () => { const v = localStorage.getItem('tc_activeTab'); return v == null ? null : parseInt(v); },
-    saveActiveTab: (v) => { if (v == null) localStorage.removeItem('tc_activeTab'); else localStorage.setItem('tc_activeTab', v); },
-    getEngine:     () => localStorage.getItem('searchengine') || 'duckduckgo',
-    saveEngine:    (v) => localStorage.setItem('searchengine', v),
-    getBg:         () => localStorage.getItem('tc_bg') || null,
-    saveBg:        (v) => v ? localStorage.setItem('tc_bg', v) : localStorage.removeItem('tc_bg'),
+    getHistory:      () => { try { return JSON.parse(localStorage.getItem('tc_history') || '[]'); } catch { return []; } },
+    saveHistory:     (v) => localStorage.setItem('tc_history', JSON.stringify(v)),
+    getBookmarks:    () => { try { return JSON.parse(localStorage.getItem('tc_bookmarks') || '[]'); } catch { return []; } },
+    saveBookmarks:   (v) => localStorage.setItem('tc_bookmarks', JSON.stringify(v)),
+    getTabs:         () => { try { return JSON.parse(localStorage.getItem('tc_tabs') || '[]'); } catch { return []; } },
+    saveTabs:        (v, ctr) => { localStorage.setItem('tc_tabs', JSON.stringify(v)); localStorage.setItem('tc_tabCounter', ctr); },
+    getTabCounter:   () => parseInt(localStorage.getItem('tc_tabCounter') || '0'),
+    getActiveTab:    () => { const v = localStorage.getItem('tc_activeTab'); return v == null ? null : parseInt(v); },
+    saveActiveTab:   (v) => { if (v == null) localStorage.removeItem('tc_activeTab'); else localStorage.setItem('tc_activeTab', v); },
+    getEngine:       () => localStorage.getItem('searchengine') || 'duckduckgo',
+    saveEngine:      (v) => localStorage.setItem('searchengine', v),
+    getBg:           () => localStorage.getItem('tc_bg') || null,
+    saveBg:          (v) => v ? localStorage.setItem('tc_bg', v) : localStorage.removeItem('tc_bg'),
+    getShortcuts:    () => { try { const r = localStorage.getItem('libreda_shortcuts'); return r == null ? null : JSON.parse(r); } catch { return null; } },
+    saveShortcuts:   (v) => { if (v === null) localStorage.removeItem('libreda_shortcuts'); else localStorage.setItem('libreda_shortcuts', JSON.stringify(v)); },
+    getUserscripts:  () => { try { const r = JSON.parse(localStorage.getItem('libreda_userscripts') || '[]'); return Array.isArray(r) ? r : []; } catch { return []; } },
+    saveUserscripts: (v) => localStorage.setItem('libreda_userscripts', JSON.stringify(v)),
+    getWorkspaces:   () => {
+      let tabGroups = [], chromeGroups = [], activeGroupId = 'default';
+      try { const r = JSON.parse(localStorage.getItem('libreda_tab_groups') || 'null'); if (Array.isArray(r)) tabGroups = r; } catch {}
+      try { const c = JSON.parse(localStorage.getItem('libreda_chrome_groups') || 'null'); if (Array.isArray(c)) chromeGroups = c; } catch {}
+      try { const a = localStorage.getItem('libreda_active_group'); if (a) activeGroupId = a; } catch {}
+      return { tabGroups, activeGroupId, chromeGroups };
+    },
+    saveWorkspaces:  (ws) => {
+      if (ws && Array.isArray(ws.tabGroups)) localStorage.setItem('libreda_tab_groups', JSON.stringify(ws.tabGroups));
+      if (ws && typeof ws.activeGroupId === 'string') localStorage.setItem('libreda_active_group', ws.activeGroupId);
+      if (ws && Array.isArray(ws.chromeGroups)) localStorage.setItem('libreda_chrome_groups', JSON.stringify(ws.chromeGroups));
+    },
+    getSiteZoom:     () => { try { const r = JSON.parse(localStorage.getItem('libreda_site_zoom') || '{}'); return (r && typeof r === 'object' && !Array.isArray(r)) ? r : {}; } catch { return {}; } },
+    saveSiteZoom:    (v) => localStorage.setItem('libreda_site_zoom', JSON.stringify(v)),
   };
 
   const API = {
@@ -581,6 +712,230 @@ const TC_ACCOUNT = (() => {
     async saveCookiePolicy(policy) {
       if (!_current) return;
       await _mutate(_current.username, d => { d.cookiePolicy = policy; });
+    },
+
+    async getShortcuts() {
+      if (!_current) return GUEST.getShortcuts();
+      const d = await _getData(_current.username);
+      if (d.shortcuts === null) return null;
+      return Array.isArray(d.shortcuts) ? d.shortcuts : undefined;
+    },
+    async saveShortcuts(list) {
+      const clean = list === null ? null : _cleanShortcuts(list);
+      if (!_current) { GUEST.saveShortcuts(clean); return; }
+      await _mutate(_current.username, d => { d.shortcuts = clean; });
+    },
+
+    async getUserscripts() {
+      if (!_current) return GUEST.getUserscripts();
+      const d = await _getData(_current.username);
+      return Array.isArray(d.userscripts) ? d.userscripts : undefined;
+    },
+    async saveUserscripts(list) {
+      const clean = _cleanUserscripts(list);
+      if (!_current) { GUEST.saveUserscripts(clean); return; }
+      await _mutate(_current.username, d => { d.userscripts = clean; });
+    },
+
+    async getWorkspaces() {
+      if (!_current) return GUEST.getWorkspaces();
+      const d = await _getData(_current.username);
+      return {
+        tabGroups: Array.isArray(d.tabGroups) ? d.tabGroups : undefined,
+        activeGroupId: typeof d.activeGroupId === 'string' ? d.activeGroupId : undefined,
+        chromeGroups: Array.isArray(d.chromeGroups) ? d.chromeGroups : undefined,
+      };
+    },
+    async saveWorkspaces(ws) {
+      if (!ws || typeof ws !== 'object') return;
+      const patch = {};
+      if ('tabGroups' in ws && Array.isArray(ws.tabGroups)) patch.tabGroups = _cleanTabGroups(ws.tabGroups);
+      if ('activeGroupId' in ws && typeof ws.activeGroupId === 'string') patch.activeGroupId = String(ws.activeGroupId).slice(0, 64);
+      if ('chromeGroups' in ws && Array.isArray(ws.chromeGroups)) patch.chromeGroups = _cleanChromeGroups(ws.chromeGroups);
+      if (!_current) { GUEST.saveWorkspaces(patch); return; }
+      await _mutate(_current.username, d => {
+        if ('tabGroups' in patch) d.tabGroups = patch.tabGroups;
+        if ('activeGroupId' in patch) d.activeGroupId = patch.activeGroupId;
+        if ('chromeGroups' in patch) d.chromeGroups = patch.chromeGroups;
+      });
+    },
+
+    async getSiteZoom() {
+      if (!_current) return GUEST.getSiteZoom();
+      const d = await _getData(_current.username);
+      return (d.siteZoom && typeof d.siteZoom === 'object' && !Array.isArray(d.siteZoom)) ? d.siteZoom : undefined;
+    },
+    async saveSiteZoom(map) {
+      const clean = _cleanSiteZoom(map);
+      if (!_current) { GUEST.saveSiteZoom(clean); return; }
+      await _mutate(_current.username, d => { d.siteZoom = clean; });
+    },
+
+    async exportBackup() {
+      const d = _current ? await _getData(_current.username) : null;
+      const wsGuest = GUEST.getWorkspaces();
+      const shortcuts = (d && (d.shortcuts === null || Array.isArray(d.shortcuts))) ? d.shortcuts : GUEST.getShortcuts();
+      const userscripts = (d && Array.isArray(d.userscripts)) ? d.userscripts : GUEST.getUserscripts();
+      const tabGroups = (d && Array.isArray(d.tabGroups) && d.tabGroups.length) ? d.tabGroups : wsGuest.tabGroups;
+      const activeGroupId = (d && typeof d.activeGroupId === 'string') ? d.activeGroupId : wsGuest.activeGroupId;
+      const chromeGroups = (d && Array.isArray(d.chromeGroups)) ? d.chromeGroups : wsGuest.chromeGroups;
+      const siteZoom = (d && d.siteZoom && typeof d.siteZoom === 'object') ? d.siteZoom : GUEST.getSiteZoom();
+      const bookmarks = (d && Array.isArray(d.bookmarks)) ? d.bookmarks : GUEST.getBookmarks();
+      const history = (d && Array.isArray(d.history)) ? d.history : GUEST.getHistory();
+      const tabs = (d && Array.isArray(d.tabs)) ? d.tabs : GUEST.getTabs();
+      const tabCounter = (d && typeof d.tabCounter === 'number') ? d.tabCounter : GUEST.getTabCounter();
+      const activeTabId = (d && d.activeTabId != null) ? d.activeTabId : GUEST.getActiveTab();
+      const searchEngine = (d && d.searchEngine) || GUEST.getEngine();
+      let adblockDisabledHosts = [];
+      try { const a = JSON.parse(localStorage.getItem('tc_adblock_disabled_hosts') || '[]'); if (Array.isArray(a)) adblockDisabledHosts = a; } catch {}
+      let siteUaModes = {};
+      try { const u = JSON.parse(localStorage.getItem('tc_site_ua_modes') || '{}'); if (u && typeof u === 'object' && !Array.isArray(u)) siteUaModes = u; } catch {}
+      let customTheme = null;
+      try { const ct = JSON.parse(localStorage.getItem('tc_custom_theme_v1') || 'null'); if (ct && typeof ct === 'object') customTheme = ct; } catch {}
+
+      return {
+        format: 'libreda-backup',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        account: _current ? _current.username : null,
+        data: {
+          bookmarks,
+          history,
+          tabs,
+          tabCounter,
+          activeTabId,
+          tabGroups: _cleanTabGroups(tabGroups),
+          activeGroupId,
+          chromeGroups: _cleanChromeGroups(chromeGroups),
+          shortcuts: shortcuts === null ? null : _cleanShortcuts(shortcuts),
+          userscripts: _cleanUserscripts(userscripts),
+          siteZoom: _cleanSiteZoom(siteZoom),
+          searchEngine,
+          cookiePolicy: TC_COOKIES.getPolicy(),
+          adblockEnabled: localStorage.getItem('ext_adblock') !== 'false',
+          adblockDisabledHosts,
+          siteUaModes,
+          theme: localStorage.getItem('go_theme') || 'dark',
+          customTheme,
+        },
+      };
+    },
+
+    async importBackup(payload) {
+      if (!payload || typeof payload !== 'object' || payload.format !== 'libreda-backup' || !payload.data || typeof payload.data !== 'object') {
+        throw new Error('有効な Libreda バックアップファイルではありません');
+      }
+      const src = payload.data;
+      const cleanBookmarks = Array.isArray(src.bookmarks)
+        ? src.bookmarks.filter(b => b && typeof b.url === 'string' && /^https?:\/\//i.test(b.url)).slice(0, 1000).map(b => ({
+            title: String(b.title || b.url).slice(0, 160),
+            url: String(b.url).slice(0, 2048),
+            favicon: typeof b.favicon === 'string' ? b.favicon.slice(0, 512) : '',
+            time: Number(b.time) || Date.now(),
+          }))
+        : null;
+      const cleanHistory = Array.isArray(src.history)
+        ? src.history.filter(h => h && typeof h.url === 'string' && /^https?:\/\//i.test(h.url)).slice(0, 500).map(h => ({
+            title: String(h.title || h.url).slice(0, 160),
+            url: String(h.url).slice(0, 2048),
+            favicon: typeof h.favicon === 'string' ? h.favicon.slice(0, 512) : '',
+            time: Number(h.time) || Date.now(),
+          }))
+        : null;
+      const cleanTabs = Array.isArray(src.tabs)
+        ? src.tabs.filter(t => t && typeof t.id === 'number').slice(0, 100).map(t => ({
+            id: t.id,
+            title: String(t.title || 'New Tab').slice(0, 160),
+            url: typeof t.url === 'string' ? t.url.slice(0, 4096) : null,
+            displayUrl: typeof t.displayUrl === 'string' ? t.displayUrl.slice(0, 2048) : '',
+            favicon: typeof t.favicon === 'string' ? t.favicon.slice(0, 512) : null,
+            isNew: !!t.isNew,
+            groupId: typeof t.groupId === 'string' ? t.groupId.slice(0, 64) : 'default',
+            chromeGroupId: typeof t.chromeGroupId === 'string' ? t.chromeGroupId.slice(0, 64) : null,
+          }))
+        : null;
+      const cleanTabGroups = Array.isArray(src.tabGroups) ? _cleanTabGroups(src.tabGroups) : null;
+      const cleanChromeGroups = Array.isArray(src.chromeGroups) ? _cleanChromeGroups(src.chromeGroups) : null;
+      const cleanActiveGroupId = typeof src.activeGroupId === 'string' ? src.activeGroupId.slice(0, 64) : null;
+      const cleanShortcuts = ('shortcuts' in src) ? (src.shortcuts === null ? null : _cleanShortcuts(src.shortcuts)) : undefined;
+      const cleanUserscripts = Array.isArray(src.userscripts) ? _cleanUserscripts(src.userscripts) : null;
+      const cleanSiteZoom = (src.siteZoom && typeof src.siteZoom === 'object' && !Array.isArray(src.siteZoom)) ? _cleanSiteZoom(src.siteZoom) : null;
+      const validEngines = ['duckduckgo', 'google', 'bing'];
+      const cleanEngine = validEngines.includes(src.searchEngine) ? src.searchEngine : null;
+
+      try {
+        if (cleanBookmarks) GUEST.saveBookmarks(cleanBookmarks);
+        if (cleanHistory) GUEST.saveHistory(cleanHistory);
+        if (cleanTabs) {
+          const ctr = Number.isFinite(Number(src.tabCounter)) ? Math.max(0, Math.floor(Number(src.tabCounter))) : cleanTabs.reduce((m, t) => Math.max(m, t.id), 0);
+          GUEST.saveTabs(cleanTabs, ctr);
+          if (src.activeTabId != null && Number.isFinite(Number(src.activeTabId))) GUEST.saveActiveTab(Number(src.activeTabId));
+        }
+        if (cleanTabGroups && cleanTabGroups.length) {
+          GUEST.saveWorkspaces({
+            tabGroups: cleanTabGroups,
+            activeGroupId: (cleanActiveGroupId && cleanTabGroups.some(g => g.id === cleanActiveGroupId)) ? cleanActiveGroupId : cleanTabGroups[0].id,
+            chromeGroups: cleanChromeGroups || [],
+          });
+        } else if (cleanChromeGroups) {
+          GUEST.saveWorkspaces({ chromeGroups: cleanChromeGroups });
+        }
+        if (cleanShortcuts !== undefined) GUEST.saveShortcuts(cleanShortcuts);
+        if (cleanUserscripts) GUEST.saveUserscripts(cleanUserscripts);
+        if (cleanSiteZoom) GUEST.saveSiteZoom(cleanSiteZoom);
+        if (cleanEngine) GUEST.saveEngine(cleanEngine);
+        if (src.cookiePolicy && typeof src.cookiePolicy === 'object') TC_COOKIES.applyRemotePolicy(src.cookiePolicy);
+        if (typeof src.adblockEnabled === 'boolean') localStorage.setItem('ext_adblock', src.adblockEnabled ? 'true' : 'false');
+        if (Array.isArray(src.adblockDisabledHosts)) {
+          const hosts = src.adblockDisabledHosts.map(h => String(h || '').trim().toLowerCase().replace(/^www\./, '')).filter(Boolean).slice(0, 500);
+          localStorage.setItem('tc_adblock_disabled_hosts', JSON.stringify(hosts));
+        }
+        if (src.siteUaModes && typeof src.siteUaModes === 'object' && !Array.isArray(src.siteUaModes)) {
+          const ua = {};
+          for (const [k, v] of Object.entries(src.siteUaModes)) {
+            const h = String(k || '').trim().toLowerCase().replace(/^www\./, '').slice(0, 128);
+            if (h && (v === 'desktop' || v === 'mobile')) ua[h] = v;
+          }
+          localStorage.setItem('tc_site_ua_modes', JSON.stringify(ua));
+        }
+        if (['dark', 'light', 'system', 'custom'].includes(src.theme)) localStorage.setItem('go_theme', src.theme);
+        if (src.customTheme && typeof src.customTheme === 'object' && window.TC_PREFS && typeof window.TC_PREFS.saveCustomTheme === 'function') {
+          window.TC_PREFS.saveCustomTheme(src.customTheme);
+        }
+      } catch {}
+
+      if (_current) {
+        await _mutate(_current.username, d => {
+          if (cleanBookmarks) d.bookmarks = cleanBookmarks;
+          if (cleanHistory) d.history = cleanHistory;
+          if (cleanTabs) {
+            d.tabs = cleanTabs;
+            d.tabCounter = Number.isFinite(Number(src.tabCounter)) ? Math.max(0, Math.floor(Number(src.tabCounter))) : cleanTabs.reduce((m, t) => Math.max(m, t.id), 0);
+            d.activeTabId = (src.activeTabId != null && Number.isFinite(Number(src.activeTabId))) ? Number(src.activeTabId) : null;
+          }
+          if (cleanTabGroups && cleanTabGroups.length) {
+            d.tabGroups = cleanTabGroups;
+            d.activeGroupId = (cleanActiveGroupId && cleanTabGroups.some(g => g.id === cleanActiveGroupId)) ? cleanActiveGroupId : cleanTabGroups[0].id;
+          }
+          if (cleanChromeGroups) d.chromeGroups = cleanChromeGroups;
+          if (cleanShortcuts !== undefined) d.shortcuts = cleanShortcuts;
+          if (cleanUserscripts) d.userscripts = cleanUserscripts;
+          if (cleanSiteZoom) d.siteZoom = cleanSiteZoom;
+          if (cleanEngine) { d.searchEngine = cleanEngine; _current.engine = cleanEngine; }
+          if (src.cookiePolicy && typeof src.cookiePolicy === 'object') d.cookiePolicy = TC_COOKIES.getPolicy();
+        }, { immediate: true });
+      }
+
+      return {
+        bookmarks: cleanBookmarks ? cleanBookmarks.length : 0,
+        history: cleanHistory ? cleanHistory.length : 0,
+        tabs: cleanTabs ? cleanTabs.length : 0,
+        shortcuts: Array.isArray(cleanShortcuts) ? cleanShortcuts.length : 0,
+        userscripts: cleanUserscripts ? cleanUserscripts.length : 0,
+        workspaces: cleanTabGroups ? cleanTabGroups.length : 0,
+        chromeGroups: cleanChromeGroups ? cleanChromeGroups.length : 0,
+        siteZoom: cleanSiteZoom ? Object.keys(cleanSiteZoom).length : 0,
+      };
     },
 
     async refresh() {

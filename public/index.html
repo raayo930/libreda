@@ -1018,6 +1018,10 @@ async function doLogin() {
     document.getElementById('account-modal').classList.remove('open');
     renderAccountNav();
     applyBgFromAccount();
+    if (window.LIBREDA_SHORTCUTS && typeof LIBREDA_SHORTCUTS.syncFromAccount === 'function') {
+      await LIBREDA_SHORTCUTS.syncFromAccount();
+      renderHomeShortcuts();
+    }
   } catch(e) { err.textContent = e.message; }
 }
 
@@ -1038,6 +1042,10 @@ async function doRegister() {
     document.getElementById('account-modal').classList.remove('open');
     renderAccountNav();
     applyBgFromAccount();
+    if (window.LIBREDA_SHORTCUTS && typeof LIBREDA_SHORTCUTS.syncFromAccount === 'function') {
+      await LIBREDA_SHORTCUTS.syncFromAccount();
+      renderHomeShortcuts();
+    }
   } catch(e) { err.textContent = e.message; }
 }
 
@@ -1377,6 +1385,13 @@ window.addEventListener('storage', (ev) => {
   if (ev.key === 'libreda_shortcuts') renderHomeShortcuts();
 });
 
+window.addEventListener('tc:datasync', async () => {
+  if (window.LIBREDA_SHORTCUTS && typeof LIBREDA_SHORTCUTS.syncFromAccount === 'function') {
+    await LIBREDA_SHORTCUTS.syncFromAccount();
+    renderHomeShortcuts();
+  }
+});
+
 (async () => {
   renderHomeShortcuts();
   initPWA();
@@ -1387,6 +1402,10 @@ window.addEventListener('storage', (ev) => {
   applyEngine(current, false);
   renderAccountNav();
   applyBgFromAccount();
+  if (window.LIBREDA_SHORTCUTS && typeof LIBREDA_SHORTCUTS.syncFromAccount === 'function') {
+    await LIBREDA_SHORTCUTS.syncFromAccount();
+    renderHomeShortcuts();
+  }
 })();
 </script>
 

@@ -102,7 +102,7 @@
     var h = { 'x-tc-adblock': 'blocked', 'cache-control': 'no-store' };
     switch (dest) {
       case 'script': case 'worker': case 'sharedworker':
-        h['content-type'] = 'application/javascript'; return new Response('/* blocked by Libreda V1 */', { status: 200, headers: h });
+        h['content-type'] = 'application/javascript'; return new Response('/* blocked by Libreda */', { status: 200, headers: h });
       case 'style':
         h['content-type'] = 'text/css'; return new Response('', { status: 200, headers: h });
       case 'iframe': case 'frame': case 'document':
@@ -110,6 +110,48 @@
       default:
         return new Response(null, { status: 204, headers: h });
     }
+  }
+
+  async function resolvePageInfo(event, cfg, fallbackUrl) {
+    var ref = (event && event.request && event.request.referrer) || '';
+    var pageUrl = null;
+    if (ref.indexOf(self.location.origin + cfg.prefix) === 0) {
+      pageUrl = decodeTarget(ref, cfg);
+    }
+    if (!pageUrl && event && event.clientId) {
+      try {
+        var client = await self.clients.get(event.clientId);
+        if (client && client.url && client.url.indexOf(self.location.origin + cfg.prefix) === 0) {
+          pageUrl = decodeTarget(client.url, cfg);
+        }
+      } catch (e) {}
+    }
+    var src = pageUrl || fallbackUrl || '';
+    var pageHost = '';
+    try { pageHost = normHost(new URL(src).hostname); } catch (e) {}
+    return { pageUrl: pageUrl || '', pageHost: pageHost };
+  }
+
+  function notifyBlocked(event, cfg, target, dest) {
+    var job = (async function () {
+      try {
+        var info = await resolvePageInfo(event, cfg, target);
+        var list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        for (var i = 0; i < list.length; i++) {
+          var c = list[i];
+          if (!c || !c.url) continue;
+          if (c.url.indexOf(self.location.origin + '/pages/') === 0 || c.url.indexOf(self.location.origin + '/worksheets/') === 0) {
+            c.postMessage({
+              type: 'velo-adblock-hit',
+              pageHost: info.pageHost,
+              pageUrl: info.pageUrl,
+              dest: dest || '',
+            });
+          }
+        }
+      } catch (e) {}
+    })();
+    if (event && event.waitUntil) { try { event.waitUntil(job); } catch (e) {} }
   }
 
   function isHtml(res) {
@@ -143,6 +185,7 @@
         if (target && !isChallengeOrAuth(target) && self.TC_AD_RULES.urlBlocked(target) &&
             !isYoutubeHost(target) && !(await fromYoutubePage(event, cfg)) &&
             !hostDisabled(target) && !(await fromDisabledPage(event, cfg))) {
+          notifyBlocked(event, cfg, target, dest);
           return blockedResponse(dest);
         }
       }

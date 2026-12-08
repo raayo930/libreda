@@ -498,12 +498,41 @@ html[data-theme="custom"] #tc-loading-overlay {
     </span>
     <button type="button" class="panel-close-btn" onclick="closeAllPanels()" title="閉じる" aria-label="閉じる"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
   </div>
+  <div class="site-status-card" id="site-velo-card">
+    <div class="site-status-top">
+      <span class="site-velo-state">
+        <span class="velo-dot" id="site-velo-dot"></span>
+        <span id="site-velo-label">Velo 接続確認中...</span>
+      </span>
+      <span class="site-velo-pill" id="site-velo-transport">-</span>
+    </div>
+    <div class="site-status-grid">
+      <div class="site-stat-box" id="site-adblock-stat-box" title="このページでブロックした広告数">
+        <span class="site-stat-label">広告ブロック</span>
+        <span class="site-stat-val" id="site-adblock-count">0件</span>
+        <span class="site-stat-sub" id="site-adblock-sub">通信 0 / 要素 0</span>
+      </div>
+      <div class="site-stat-box" id="site-cache-stat-box" title="Velo アセットキャッシュ状況">
+        <span class="site-stat-label">キャッシュ</span>
+        <span class="site-stat-val" id="site-velo-cache">-</span>
+        <span class="site-stat-sub" id="site-velo-cache-sub">待機中</span>
+      </div>
+    </div>
+  </div>
   <div class="mo-divider"></div>
   <button type="button" class="ext-row" id="site-adblock-row" onclick="toggleSiteAdblock()">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
     <span class="ext-row-name">このサイトで広告ブロック</span>
     <span class="ext-switch" id="site-adblock-switch"></span>
   </button>
+  <div class="site-zoom-row">
+    <span class="site-ua-label" style="margin:0;">このサイトのズーム</span>
+    <div class="site-zoom-controls">
+      <button type="button" class="zoom-btn" id="site-zoom-minus" onclick="adjustZoom(-10);event.stopPropagation()" title="縮小" aria-label="縮小">−</button>
+      <span id="site-zoom-display" onclick="resetZoom();event.stopPropagation()" title="クリックで100%にリセット">100%</span>
+      <button type="button" class="zoom-btn" id="site-zoom-plus" onclick="adjustZoom(10);event.stopPropagation()" title="拡大" aria-label="拡大">＋</button>
+    </div>
+  </div>
   <div class="site-ua-section">
     <div class="site-ua-label">表示モード（PC / スマホ）</div>
     <div class="ck-seg" id="site-ua-seg">
@@ -571,7 +600,7 @@ html[data-theme="custom"] #tc-loading-overlay {
     <span class="mo-zoom-label">ズーム</span>
     <div class="mo-zoom-controls">
       <button type="button" class="zoom-btn" onclick="adjustZoom(-10);event.stopPropagation()" title="縮小" aria-label="縮小">−</button>
-      <span id="zoom-level-display">100%</span>
+      <span id="zoom-level-display" onclick="resetZoom();event.stopPropagation()" title="クリックで100%にリセット">100%</span>
       <button type="button" class="zoom-btn" onclick="adjustZoom(10);event.stopPropagation()" title="拡大" aria-label="拡大">＋</button>
       <span class="mo-zoom-sep"></span>
       <button type="button" class="zoom-btn mo-fs-btn" onclick="toggleFullscreen();closeAllPanels()" title="フルスクリーン" aria-label="フルスクリーン">

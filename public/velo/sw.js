@@ -30,6 +30,9 @@ const xr = new UVServiceWorker();
   let _muxWs = null;
   let _muxNextId = 1;
   let _muxBackoffUntil = 0;
+  let _muxRequests = 0;
+  let _bareRequests = 0;
+  let _lastTransport = null;
   const _muxStreams = new Map();
 
   function _failAllMuxStreams(reason) {
@@ -251,7 +254,10 @@ const xr = new UVServiceWorker();
         const muxPromise = _muxFetch(u.href, method, h);
         if (muxPromise) {
           try {
-            return await muxPromise;
+            const muxOut = await muxPromise;
+            _muxRequests++;
+            _lastTransport = 'mux';
+            return muxOut;
           } catch (muxErr) {
 
           }
@@ -278,6 +284,8 @@ const xr = new UVServiceWorker();
       }
 
       const bareRes = await fetch('/bare/v3/', fetchInit);
+      _bareRequests++;
+      _lastTransport = 'bare';
       const status = Number(bareRes.headers.get('x-bare-status') || bareRes.status || 200);
       const statusText = bareRes.headers.get('x-bare-status-text') || '';
       const rawHeaders = readBareResponseHeaders(bareRes.headers);
@@ -302,6 +310,20 @@ const xr = new UVServiceWorker();
   };
 
   self.__xr1EnsureMux = _ensureMuxSocket;
+  self.__veloGetTransportStats = () => {
+    let muxState = 'closed';
+    if (_muxWs) {
+      if (_muxWs.readyState === WebSocket.OPEN) muxState = 'open';
+      else if (_muxWs.readyState === WebSocket.CONNECTING) muxState = 'connecting';
+    }
+    return {
+      muxState,
+      activeStreams: _muxStreams.size,
+      muxRequests: _muxRequests,
+      bareRequests: _bareRequests,
+      lastTransport: _lastTransport,
+    };
+  };
   try { _ensureMuxSocket(); } catch (e) {}
 })();
 
@@ -318,6 +340,32 @@ self.addEventListener('message', (event) => {
   if (!d || typeof d !== 'object') return;
   if (d.type === 'xr1-warm-mux') {
     try { if (typeof self.__xr1EnsureMux === 'function') self.__xr1EnsureMux(); } catch (e) {}
+  } else if (d.type === 'velo-get-status') {
+    const replyPort = event.ports && event.ports[0];
+    const replySource = event.source;
+    const p = (async () => {
+      const transport = (typeof self.__veloGetTransportStats === 'function')
+        ? self.__veloGetTransportStats()
+        : { muxState: 'closed', activeStreams: 0, muxRequests: 0, bareRequests: 0, lastTransport: null };
+      const cache = (self.TCSwCache && typeof self.TCSwCache.getStats === 'function')
+        ? self.TCSwCache.getStats()
+        : null;
+      const adblockOn = (self.TCAdblock && typeof self.TCAdblock.isEnabled === 'function')
+        ? await self.TCAdblock.isEnabled()
+        : false;
+      const payload = {
+        type: 'velo-status',
+        engine: 'Velo',
+        build: self.__tcSwBuild || '',
+        swActive: true,
+        transport,
+        cache,
+        adblockEnabled: adblockOn,
+      };
+      if (replyPort) replyPort.postMessage(payload);
+      else if (replySource && typeof replySource.postMessage === 'function') replySource.postMessage(payload);
+    })().catch(() => {});
+    if (event.waitUntil) event.waitUntil(p);
   }
 });
 

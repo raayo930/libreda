@@ -1,4 +1,4 @@
-const CACHE = "libreda-v1-shell-v6";
+const CACHE = "libreda-v1-shell-v7";
 
 const SHELL = [
   "/",

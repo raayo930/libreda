@@ -72,7 +72,7 @@
     }
   }
 
-  function save(list) {
+  function save(list, opts) {
     const clean = (Array.isArray(list) ? list : []).slice(0, MAX_SHORTCUTS).map(s => ({
       id: s.id,
       name: s.name,
@@ -80,12 +80,40 @@
       favicon: (typeof s.favicon === 'string' && s.favicon.trim()) ? s.favicon.trim() : faviconUrl(s.url),
     }));
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(clean)); } catch {}
+    if (!(opts && opts.skipSync) && window.TC_ACCOUNT && typeof window.TC_ACCOUNT.currentUser === 'function' && window.TC_ACCOUNT.currentUser() && typeof window.TC_ACCOUNT.saveShortcuts === 'function') {
+      try { window.TC_ACCOUNT.saveShortcuts(clean); } catch {}
+    }
     return clean;
   }
 
-  function reset() {
+  function reset(opts) {
     try { localStorage.removeItem(STORAGE_KEY); } catch {}
+    if (!(opts && opts.skipSync) && window.TC_ACCOUNT && typeof window.TC_ACCOUNT.currentUser === 'function' && window.TC_ACCOUNT.currentUser() && typeof window.TC_ACCOUNT.saveShortcuts === 'function') {
+      try { window.TC_ACCOUNT.saveShortcuts(null); } catch {}
+    }
     return load();
+  }
+
+  function applyRemote(list) {
+    if (list === null) return reset({ skipSync: true });
+    if (Array.isArray(list)) return save(list, { skipSync: true });
+    return load();
+  }
+
+  async function syncFromAccount() {
+    if (!window.TC_ACCOUNT || typeof window.TC_ACCOUNT.currentUser !== 'function' || !window.TC_ACCOUNT.currentUser()) return false;
+    if (typeof window.TC_ACCOUNT.getShortcuts !== 'function') return false;
+    try {
+      const remote = await window.TC_ACCOUNT.getShortcuts();
+      if (Array.isArray(remote) || remote === null) {
+        applyRemote(remote);
+        return true;
+      }
+      if (remote === undefined && isCustomized()) {
+        await window.TC_ACCOUNT.saveShortcuts(load());
+      }
+    } catch {}
+    return false;
   }
 
   function isCustomized() {
@@ -125,6 +153,8 @@
     load,
     save,
     reset,
+    applyRemote,
+    syncFromAccount,
     isCustomized,
     normalizeUrl,
     faviconUrl,

@@ -39,10 +39,13 @@ function loadChromeGroups() {
   } catch {}
 }
 
-function saveChromeGroups() {
+function saveChromeGroups(skipSync) {
   try {
     localStorage.setItem(CG_STORAGE_KEY, JSON.stringify(chromeGroups));
   } catch {}
+  if (!skipSync && typeof TC_ACCOUNT !== 'undefined' && TC_ACCOUNT.currentUser && TC_ACCOUNT.currentUser() && typeof TC_ACCOUNT.saveWorkspaces === 'function') {
+    try { TC_ACCOUNT.saveWorkspaces({ chromeGroups }); } catch {}
+  }
 }
 
 function getChromeGroup(cgId) {
@@ -97,10 +100,56 @@ function loadTabGroups() {
   applyWorkspaceTheme();
 }
 
-function saveTabGroups() {
+function saveTabGroups(skipSync) {
   try {
     localStorage.setItem(TG_STORAGE_KEY, JSON.stringify(tabGroups));
     localStorage.setItem(TG_ACTIVE_KEY, activeGroupId);
+  } catch {}
+  if (!skipSync && typeof TC_ACCOUNT !== 'undefined' && TC_ACCOUNT.currentUser && TC_ACCOUNT.currentUser() && typeof TC_ACCOUNT.saveWorkspaces === 'function') {
+    try { TC_ACCOUNT.saveWorkspaces({ tabGroups, activeGroupId }); } catch {}
+  }
+}
+
+async function _syncWorkspaces() {
+  if (typeof TC_ACCOUNT === 'undefined' || !TC_ACCOUNT.currentUser || !TC_ACCOUNT.currentUser() || typeof TC_ACCOUNT.getWorkspaces !== 'function') return;
+  try {
+    const remote = await TC_ACCOUNT.getWorkspaces();
+    let applied = false;
+    if (remote && Array.isArray(remote.tabGroups) && remote.tabGroups.length > 0) {
+      tabGroups = remote.tabGroups.filter(g => g && g.id && g.name).map(g => ({
+        id: String(g.id),
+        name: String(g.name).slice(0, 24),
+        color: TG_COLORS.includes(g.color) ? g.color : TG_COLORS[0],
+        theme: (g.theme === 'dark' || g.theme === 'light' || g.theme === 'custom') ? g.theme : '',
+      }));
+      if (!tabGroups.some(g => g.id === 'default')) {
+        tabGroups.unshift({ id: 'default', name: 'メイン', color: '#8ab4f8', theme: '' });
+      }
+      if (remote.activeGroupId && tabGroups.some(g => g.id === remote.activeGroupId)) {
+        activeGroupId = remote.activeGroupId;
+      } else if (!tabGroups.some(g => g.id === activeGroupId)) {
+        activeGroupId = tabGroups[0].id;
+      }
+      saveTabGroups(true);
+      applied = true;
+    }
+    if (remote && Array.isArray(remote.chromeGroups)) {
+      chromeGroups = remote.chromeGroups.filter(g => g && g.id).map(g => ({
+        id: String(g.id),
+        title: String(g.title || '').slice(0, 24),
+        color: CG_COLORS.includes(g.color) ? g.color : CG_COLORS[0],
+        collapsed: !!g.collapsed,
+      }));
+      saveChromeGroups(true);
+      applied = true;
+    }
+    if (!applied && (tabGroups.length > 1 || chromeGroups.length > 0 || (tabGroups[0] && tabGroups[0].theme))) {
+      await TC_ACCOUNT.saveWorkspaces({ tabGroups, activeGroupId, chromeGroups });
+    }
+    if (applied) {
+      applyWorkspaceTheme();
+      updateTabGroupButton();
+    }
   } catch {}
 }
 
@@ -900,6 +949,16 @@ window.addEventListener('DOMContentLoaded', async () => {
         } catch (e) {
           try { console.warn('[go] restoreCookies timeout/fail:', e && e.message); } catch {}
         }
+        try {
+          await _withTimeout(Promise.all([
+            _syncWorkspaces(),
+            _syncUserscripts(),
+            _syncSiteZoom(),
+            (window.LIBREDA_SHORTCUTS && LIBREDA_SHORTCUTS.syncFromAccount) ? LIBREDA_SHORTCUTS.syncFromAccount() : Promise.resolve(),
+          ]), 5000, 'syncExtendedData');
+        } catch (e) {
+          try { console.warn('[go] syncExtendedData timeout/fail:', e && e.message); } catch {}
+        }
       }
     }
 
@@ -1005,7 +1064,18 @@ window.addEventListener('DOMContentLoaded', async () => {
     try {
       await _syncBookmarks();
       await _syncHistory();
+      await _syncWorkspaces();
+      await _syncUserscripts();
+      await _syncSiteZoom();
+      if (window.LIBREDA_SHORTCUTS && typeof LIBREDA_SHORTCUTS.syncFromAccount === 'function') {
+        await LIBREDA_SHORTCUTS.syncFromAccount();
+        refreshAllNtShortcuts();
+      }
       renderBookmarkBtn();
+      renderTabs();
+      if (document.getElementById('tab-group-panel')?.classList.contains('open')) {
+        renderTabGroupPanel();
+      }
       if (document.getElementById('history-panel')?.classList.contains('open')) {
         renderHistoryList();
       }
@@ -1066,6 +1136,10 @@ function setActiveTab(id) {
     document.getElementById('address-input').value = tab.isNew ? '' : (tab.displayUrl || tab.url || '');
     updateNavButtons();
     renderBookmarkBtn();
+    const activeFrame = document.getElementById('frame-' + id);
+    if (activeFrame) applyZoomToFrame(activeFrame, tab);
+    updateZoomUi();
+    if (document.getElementById('site-panel')?.classList.contains('open')) renderSitePanel();
 
     if (window.DevTools) setTimeout(() => DevTools.onTabChange(), 100);
     if (typeof updateTranslateButtonState === 'function') updateTranslateButtonState();
@@ -1406,7 +1480,7 @@ function renderTabContent(tab) {
     setTimeout(() => initNewTabEngine(tab.id), 0);
   } else {
     const wrapper = document.createElement('div');
-    wrapper.style.cssText = 'position:relative;flex:1;overflow:hidden;display:flex;flex-direction:column;';
+    wrapper.className = 'browser-frame-wrap';
     const iframe = document.createElement('iframe');
     iframe.className = 'browser-frame';
     iframe.src = tab.url;
@@ -1432,6 +1506,7 @@ function renderTabContent(tab) {
       }
     };
     wrapper.appendChild(iframe);
+    applyZoomToFrame(iframe, tab);
 
     if (window.DevTools) DevTools.watchFrame(tab.id, iframe);
     div.appendChild(wrapper);
@@ -1524,13 +1599,22 @@ function onFrameLoad(tabId, iframe) {
       try {
         const u = new URL(decoded);
         tab.favicon = 'https://www.google.com/s2/favicons?domain=' + u.hostname + '&sz=32';
+        const nextHost = _normSiteHost(u.hostname);
+        if (tab.adblockHost && tab.adblockHost !== nextHost) {
+          tab.adblockNetCount = 0;
+          tab.adblockDomCount = 0;
+        }
+        tab.adblockHost = nextHost;
       } catch {}
+      applyZoomToFrame(iframe, tab);
       saveTabsToStorage();
       renderTabs();
       if (tabId === activeTabId) {
         document.getElementById('address-input').value = decoded || src;
         updateNavButtons();
         renderBookmarkBtn();
+        updateZoomUi();
+        if (document.getElementById('site-panel')?.classList.contains('open')) renderSitePanel();
       }
 
       addLog(`ページ読み込み完了: ${(decoded || src).slice(0, 60)}`, 'ok');
@@ -1625,13 +1709,22 @@ function syncFrameLocation(tabId, iframe, loc) {
     try {
       const u = new URL(decoded);
       tab.favicon = 'https://www.google.com/s2/favicons?domain=' + u.hostname + '&sz=32';
+      const nextHost = _normSiteHost(u.hostname);
+      if (tab.adblockHost && tab.adblockHost !== nextHost) {
+        tab.adblockNetCount = 0;
+        tab.adblockDomCount = 0;
+      }
+      tab.adblockHost = nextHost;
     } catch {}
+    applyZoomToFrame(iframe, tab);
     saveTabsToStorage();
     renderTabs();
     if (tabId === activeTabId) {
       document.getElementById('address-input').value = decoded || loc;
       updateNavButtons();
       renderBookmarkBtn();
+      updateZoomUi();
+      if (document.getElementById('site-panel')?.classList.contains('open')) renderSitePanel();
     }
     addHistoryEntry({ title: tab.title, url: decoded || loc, favicon: tab.favicon || '' });
     if (typeof applyUserscriptsToFrame === 'function') applyUserscriptsToFrame(iframe, tab);
@@ -1857,6 +1950,8 @@ function navigateTab(tabId, query) {
       if (!content) return;
 
       content.innerHTML = '';
+      const wrapper = document.createElement('div');
+      wrapper.className = 'browser-frame-wrap';
       const iframe = document.createElement('iframe');
       iframe.className = 'browser-frame';
       iframe.src = proxyUrl;
@@ -1880,13 +1975,19 @@ function navigateTab(tabId, query) {
           if (tabId === activeTabId) setTimeout(() => DevTools.refresh(), 100);
         }
       };
-      content.appendChild(iframe);
+      wrapper.appendChild(iframe);
+      content.appendChild(wrapper);
       if (window.DevTools) DevTools.watchFrame(tabId, iframe);
       tab.url = proxyUrl;
       tab.displayUrl = url;
       tab.isNew = false;
       tab.loading = true;
       tab.title = 'Loading...';
+      tab.adblockNetCount = 0;
+      tab.adblockDomCount = 0;
+      try { tab.adblockHost = _normSiteHost(new URL(url).hostname); } catch { tab.adblockHost = ''; }
+      applyZoomToFrame(iframe, tab);
+      if (tabId === activeTabId) updateZoomUi();
       document.getElementById('address-input').value = url;
       saveTabsToStorage();
       renderTabs();
@@ -1977,7 +2078,13 @@ function reloadTab() {
   const iframe = document.getElementById('frame-' + activeTabId);
   if (iframe) {
     const tab = tabs.find(t => t.id === activeTabId);
-    if (tab) { tab.loading = true; renderTabs(); }
+    if (tab) {
+      tab.loading = true;
+      tab.adblockNetCount = 0;
+      tab.adblockDomCount = 0;
+      renderTabs();
+      if (document.getElementById('site-panel')?.classList.contains('open')) _renderSiteAdblockCount();
+    }
     tcProgressStart();
     try { iframe.contentWindow.location.reload(); } catch { iframe.src = iframe.src; }
   }
@@ -2535,6 +2642,7 @@ function closeAllPanels() {
   ['#bookmark-panel', '#history-panel', '#more-options-panel', '#ext-panel', '#cookie-panel', '#site-panel', '#translate-panel', '#userscript-panel'].forEach(sel => {
     document.querySelector(sel)?.classList.remove('open');
   });
+  _stopSitePanelPoll();
   closeChromeGroupEditor();
   closeTabCtxMenu();
   const acct = document.getElementById('go-account-menu');
@@ -2636,35 +2744,147 @@ function toggleFullscreen() {
   }
 }
 
+const SITE_ZOOM_KEY = 'libreda_site_zoom';
 let _zoomLevel = 100;
+
+function getSiteZoomMap() {
+  try {
+    const obj = JSON.parse(localStorage.getItem(SITE_ZOOM_KEY) || '{}');
+    return (obj && typeof obj === 'object' && !Array.isArray(obj)) ? obj : {};
+  } catch { return {}; }
+}
+
+function saveSiteZoomMap(map, skipSync) {
+  const clean = {};
+  if (map && typeof map === 'object' && !Array.isArray(map)) {
+    for (const [k, v] of Object.entries(map)) {
+      const h = _normSiteHost(k);
+      const n = Math.round(Number(v));
+      if (!h || !Number.isFinite(n)) continue;
+      const clamped = Math.max(25, Math.min(300, n));
+      if (clamped !== 100) clean[h] = clamped;
+    }
+  }
+  try { localStorage.setItem(SITE_ZOOM_KEY, JSON.stringify(clean)); } catch {}
+  if (!skipSync && typeof TC_ACCOUNT !== 'undefined' && TC_ACCOUNT.currentUser && TC_ACCOUNT.currentUser() && typeof TC_ACCOUNT.saveSiteZoom === 'function') {
+    try { TC_ACCOUNT.saveSiteZoom(clean); } catch {}
+  }
+  return clean;
+}
+
+function _getTabSiteHost(tab) {
+  if (!tab || tab.isNew) return '';
+  const frame = document.getElementById('frame-' + tab.id);
+  const raw = (typeof resolveFrameRealUrl === 'function') ? resolveFrameRealUrl(frame, tab) : (tab.displayUrl || decodeProxyUrl(tab.url || ''));
+  try { return _normSiteHost(new URL(raw).hostname); } catch { return ''; }
+}
+
+function getZoomForHost(host) {
+  const h = _normSiteHost(host);
+  if (!h) return 100;
+  const map = getSiteZoomMap();
+  const v = Number(map[h]);
+  return Number.isFinite(v) ? Math.max(25, Math.min(300, Math.round(v))) : 100;
+}
+
+function getTabZoom(tab) {
+  if (!tab || tab.isNew) return 100;
+  const host = _getTabSiteHost(tab);
+  if (host) return getZoomForHost(host);
+  return (typeof tab._tempZoom === 'number') ? tab._tempZoom : 100;
+}
+
+function applyZoomToFrame(frame, tab) {
+  if (!frame) return;
+  const t = tab || tabs.find(x => ('frame-' + x.id) === frame.id);
+  const zoom = getTabZoom(t);
+  frame.style.transformOrigin = '0 0';
+  if (zoom === 100) {
+    frame.style.transform = '';
+    frame.style.width = '100%';
+    frame.style.height = '100%';
+  } else {
+    const scale = zoom / 100;
+    const pct = (100 / scale).toFixed(6) + '%';
+    frame.style.transform = `scale(${scale})`;
+    frame.style.width = pct;
+    frame.style.height = pct;
+  }
+}
+
+function updateZoomUi() {
+  const activeTab = tabs.find(t => t.id === activeTabId);
+  _zoomLevel = getTabZoom(activeTab);
+  const disp = document.getElementById('zoom-level-display');
+  if (disp) disp.textContent = _zoomLevel + '%';
+  const siteDisp = document.getElementById('site-zoom-display');
+  if (siteDisp) siteDisp.textContent = _zoomLevel + '%';
+  const noSite = !activeTab || !!activeTab.isNew;
+  const minusBtn = document.getElementById('site-zoom-minus');
+  const plusBtn = document.getElementById('site-zoom-plus');
+  if (minusBtn) minusBtn.disabled = noSite;
+  if (plusBtn) plusBtn.disabled = noSite;
+}
+
 function applyZoom() {
   document.querySelectorAll('.browser-frame').forEach(f => {
-    f.style.transformOrigin = 'top left';
-    if (_zoomLevel === 100) {
-      f.style.transform = '';
-      f.style.width = '100%';
-      f.style.height = '100%';
-    } else {
-      const scale = _zoomLevel / 100;
-      f.style.transform = `scale(${scale})`;
-      f.style.width = `${(100 / scale).toFixed(2)}%`;
-      f.style.height = `${(100 / scale).toFixed(2)}%`;
-    }
+    const tid = Number(String(f.id || '').replace(/^frame-/, ''));
+    const tab = tabs.find(t => t.id === tid);
+    applyZoomToFrame(f, tab);
   });
-  document.getElementById('zoom-level-display').textContent = _zoomLevel + '%';
+  updateZoomUi();
 }
+
 function adjustZoom(delta) {
-  _zoomLevel = Math.max(25, Math.min(300, _zoomLevel + delta));
+  const activeTab = tabs.find(t => t.id === activeTabId);
+  if (!activeTab || activeTab.isNew) return;
+  const cur = getTabZoom(activeTab);
+  const next = Math.max(25, Math.min(300, cur + delta));
+  const host = _getTabSiteHost(activeTab);
+  if (host) {
+    const map = getSiteZoomMap();
+    if (next === 100) delete map[host];
+    else map[host] = next;
+    saveSiteZoomMap(map, false);
+  } else {
+    activeTab._tempZoom = next;
+  }
   applyZoom();
-  addLog(`ズーム: ${_zoomLevel}%`, 'info');
+  addLog(`ズーム (${host || 'このタブ'}): ${next}%`, 'info');
 }
+
 function resetZoom() {
-  _zoomLevel = 100;
+  const activeTab = tabs.find(t => t.id === activeTabId);
+  if (!activeTab || activeTab.isNew) return;
+  const host = _getTabSiteHost(activeTab);
+  if (host) {
+    const map = getSiteZoomMap();
+    if (host in map) {
+      delete map[host];
+      saveSiteZoomMap(map, false);
+    }
+  }
+  delete activeTab._tempZoom;
   applyZoom();
-  addLog('ズームをリセット', 'info');
+  addLog('ズームを100%にリセット', 'info');
 }
+
+async function _syncSiteZoom() {
+  if (typeof TC_ACCOUNT === 'undefined' || !TC_ACCOUNT.currentUser || !TC_ACCOUNT.currentUser() || typeof TC_ACCOUNT.getSiteZoom !== 'function') return;
+  try {
+    const remote = await TC_ACCOUNT.getSiteZoom();
+    if (remote && typeof remote === 'object' && !Array.isArray(remote)) {
+      saveSiteZoomMap(remote, true);
+      applyZoom();
+    } else if (remote === undefined) {
+      const local = getSiteZoomMap();
+      if (Object.keys(local).length > 0) await TC_ACCOUNT.saveSiteZoom(local);
+    }
+  } catch {}
+}
+
 function toggleZoomPopup() {
-  document.getElementById('zoom-popup').classList.toggle('open');
+  document.getElementById('zoom-popup')?.classList.toggle('open');
 }
 
 window.addEventListener('DOMContentLoaded', () => {
@@ -2800,6 +3020,31 @@ function _adIsAdUrl(u, cfg) {
   return false;
 }
 
+function _updateTabDomAdCount(doc, st) {
+  try {
+    const win = doc && doc.defaultView;
+    if (!win) return;
+    let matchedTab = null;
+    for (const t of tabs) {
+      const f = document.getElementById('frame-' + t.id);
+      if (f && f.contentWindow === win) { matchedTab = t; break; }
+    }
+    if (!matchedTab) return;
+    let cssHits = 0;
+    try {
+      const cssNodes = doc.querySelectorAll(AD_CSS_SELECTOR);
+      for (let i = 0; i < cssNodes.length; i++) {
+        if (!cssNodes[i].__tcAdHidden) cssHits++;
+      }
+    } catch {}
+    const hiddenLen = (st && Array.isArray(st.__hidden)) ? st.__hidden.length : 0;
+    matchedTab.adblockDomCount = hiddenLen + cssHits;
+    if (matchedTab.id === activeTabId && document.getElementById('site-panel')?.classList.contains('open')) {
+      _renderSiteAdblockCount();
+    }
+  } catch {}
+}
+
 function _adScanDoc(doc, st) {
   const hidden = st.__hidden;
 
@@ -2820,10 +3065,14 @@ function _adScanDoc(doc, st) {
     el.__tcAdHidden = true;
     try { el.style.setProperty('display', 'none', 'important'); } catch (e) {}
   }
+  _updateTabDomAdCount(doc, st);
 }
 
 function _adTeardown(frame) {
   try {
+    const tid = Number(String((frame && frame.id) || '').replace(/^frame-/, ''));
+    const tab = tabs.find(t => t.id === tid);
+    if (tab) tab.adblockDomCount = 0;
     const doc = frame.contentDocument;
     if (!doc) return;
     const swSt = doc.getElementById('tc-adblock-sw');
@@ -2904,9 +3153,26 @@ function syncAdblockToSW() {
 if (navigator.serviceWorker) {
   navigator.serviceWorker.addEventListener('message', (e) => {
     const d = e.data;
-    if (d && d.msg === 'tcYtDiag' && typeof addLog === 'function') addLog(`[YT診断 sw:${d.build || '?'}] ${d.text}`);
+    if (!d) return;
+    if (d.type === 'velo-adblock-hit') {
+      const hitHost = _normSiteHost(d.pageHost || '');
+      let updatedActive = false;
+      for (const t of tabs) {
+        if (t.isNew) continue;
+        const th = t.adblockHost || _getTabSiteHost(t);
+        if (hitHost ? (th === hitHost || th.endsWith('.' + hitHost) || hitHost.endsWith('.' + th)) : (t.id === activeTabId)) {
+          t.adblockNetCount = (t.adblockNetCount || 0) + 1;
+          if (t.id === activeTabId) updatedActive = true;
+        }
+      }
+      if (updatedActive && document.getElementById('site-panel')?.classList.contains('open')) {
+        _renderSiteAdblockCount();
+      }
+      return;
+    }
+    if (d.msg === 'tcYtDiag' && typeof addLog === 'function') addLog(`[YT診断 sw:${d.build || '?'}] ${d.text}`);
 
-    if (d && d.msg === 'tcYtFallback') {
+    if (d.msg === 'tcYtFallback') {
       document.querySelectorAll('iframe.browser-frame').forEach(f => {
         try {
           const host = new URL(decodeProxyUrl(f.contentWindow.location.href)).hostname;
@@ -3060,6 +3326,127 @@ function syncSiteUaToSW() {
 }
 syncSiteUaToSW();
 
+let _sitePanelPollTimer = null;
+
+function _stopSitePanelPoll() {
+  if (_sitePanelPollTimer) {
+    clearInterval(_sitePanelPollTimer);
+    _sitePanelPollTimer = null;
+  }
+}
+
+async function queryVeloStatus() {
+  if (!navigator.serviceWorker) return { swActive: false };
+  try {
+    const regs = await navigator.serviceWorker.getRegistrations();
+    let worker = null;
+    for (const r of regs) {
+      if (r.scope && r.scope.includes('/velo-service/')) {
+        worker = r.active || r.waiting || r.installing;
+        break;
+      }
+    }
+    if (!worker) worker = navigator.serviceWorker.controller;
+    if (!worker) return { swActive: false };
+    return await new Promise((resolve) => {
+      const ch = new MessageChannel();
+      const timer = setTimeout(() => resolve({ swActive: true, timeout: true }), 1200);
+      ch.port1.onmessage = (ev) => {
+        clearTimeout(timer);
+        resolve((ev && ev.data) || { swActive: true });
+      };
+      try {
+        worker.postMessage({ type: 'velo-get-status' }, [ch.port2]);
+      } catch {
+        clearTimeout(timer);
+        resolve({ swActive: false });
+      }
+    });
+  } catch {
+    return { swActive: false };
+  }
+}
+
+function _formatBytesShort(bytes) {
+  const b = Number(bytes) || 0;
+  if (b < 1024) return b + ' B';
+  if (b < 1024 * 1024) return (b / 1024).toFixed(b < 10240 ? 1 : 0) + ' KB';
+  return (b / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+function _renderSiteAdblockCount() {
+  const countEl = document.getElementById('site-adblock-count');
+  const subEl = document.getElementById('site-adblock-sub');
+  if (!countEl || !subEl) return;
+  const activeTab = tabs.find(t => t.id === activeTabId);
+  const host = _activeSiteHost();
+  if (!host || !activeTab || activeTab.isNew) {
+    countEl.textContent = '-';
+    subEl.textContent = 'サイト未表示';
+    return;
+  }
+  if (!isAdblockEnabledForHost(host)) {
+    countEl.textContent = 'OFF';
+    subEl.textContent = adblockEnabled() ? 'このサイトで無効' : '全体で無効';
+    return;
+  }
+  const net = activeTab.adblockNetCount || 0;
+  const dom = activeTab.adblockDomCount || 0;
+  const total = net + dom;
+  countEl.textContent = total + '件';
+  subEl.textContent = `通信 ${net} / 要素 ${dom}`;
+}
+
+async function _renderSiteVeloStatus() {
+  const dot = document.getElementById('site-velo-dot');
+  const label = document.getElementById('site-velo-label');
+  const pill = document.getElementById('site-velo-transport');
+  const cacheVal = document.getElementById('site-velo-cache');
+  const cacheSub = document.getElementById('site-velo-cache-sub');
+  if (!dot || !label || !pill) return;
+
+  const st = await queryVeloStatus();
+  dot.classList.remove('is-mux', 'is-bare', 'is-warn', 'is-off');
+  if (!st || !st.swActive) {
+    dot.classList.add('is-off');
+    label.textContent = 'Velo 未起動';
+    pill.textContent = '未接続';
+    if (cacheVal) cacheVal.textContent = '-';
+    if (cacheSub) cacheSub.textContent = 'SW 未登録';
+    return;
+  }
+  const tr = st.transport || {};
+  if (tr.muxState === 'open') {
+    dot.classList.add('is-mux');
+    label.textContent = 'Velo 接続中';
+    pill.textContent = 'Mux WS';
+  } else if (tr.muxState === 'connecting') {
+    dot.classList.add('is-warn');
+    label.textContent = 'Velo 接続準備中';
+    pill.textContent = 'Mux 待機';
+  } else if ((tr.bareRequests || 0) > 0 || tr.lastTransport === 'bare') {
+    dot.classList.add('is-bare');
+    label.textContent = 'Velo 接続中';
+    pill.textContent = 'Bare HTTP';
+  } else {
+    dot.classList.add('is-bare');
+    label.textContent = 'Velo 待機中';
+    pill.textContent = 'SW 有効';
+  }
+
+  const c = st.cache;
+  if (cacheVal && cacheSub) {
+    if (c) {
+      const totalCached = Math.max(c.diskItems || 0, c.ramItems || 0);
+      cacheVal.textContent = `${totalCached}件 (${_formatBytesShort(c.ramBytes || 0)})`;
+      cacheSub.textContent = `Hit ${c.hits || 0} · Mux ${tr.muxRequests || 0} / Bare ${tr.bareRequests || 0}`;
+    } else {
+      cacheVal.textContent = '有効';
+      cacheSub.textContent = `Mux ${tr.muxRequests || 0} / Bare ${tr.bareRequests || 0}`;
+    }
+  }
+}
+
 function renderSitePanel() {
   const host = _activeSiteHost();
   const hostEl = document.getElementById('site-panel-host');
@@ -3079,6 +3466,9 @@ function renderSitePanel() {
       b.classList.toggle('active', b.dataset.ua === curUa);
     });
   }
+  updateZoomUi();
+  _renderSiteAdblockCount();
+  _renderSiteVeloStatus();
 }
 
 function toggleSitePanel() {
@@ -3090,6 +3480,12 @@ function toggleSitePanel() {
     panel.classList.add('open');
     _syncMobileScrim();
     renderSitePanel();
+    _stopSitePanelPoll();
+    _sitePanelPollTimer = setInterval(() => {
+      if (!panel.classList.contains('open')) { _stopSitePanelPoll(); return; }
+      _renderSiteAdblockCount();
+      _renderSiteVeloStatus();
+    }, 2000);
   }
 }
 
@@ -3584,9 +3980,33 @@ function loadUserscripts() {
   return [];
 }
 
-function saveUserscripts(list) {
+function saveUserscripts(list, skipSync) {
   try { localStorage.setItem(USERSCRIPTS_KEY, JSON.stringify(list)); } catch {}
+  if (!skipSync && typeof TC_ACCOUNT !== 'undefined' && TC_ACCOUNT.currentUser && TC_ACCOUNT.currentUser() && typeof TC_ACCOUNT.saveUserscripts === 'function') {
+    try { TC_ACCOUNT.saveUserscripts(list); } catch {}
+  }
   updateUserscriptCountUi();
+}
+
+async function _syncUserscripts() {
+  if (typeof TC_ACCOUNT === 'undefined' || !TC_ACCOUNT.currentUser || !TC_ACCOUNT.currentUser() || typeof TC_ACCOUNT.getUserscripts !== 'function') return;
+  try {
+    const remote = await TC_ACCOUNT.getUserscripts();
+    if (Array.isArray(remote)) {
+      saveUserscripts(remote, true);
+      if (document.getElementById('userscript-panel')?.classList.contains('open') && typeof renderUserscriptList === 'function') {
+        renderUserscriptList();
+      }
+      tabs.forEach(t => {
+        if (t.isNew) return;
+        const f = document.getElementById('frame-' + t.id);
+        if (f) applyUserscriptsToFrame(f, t);
+      });
+    } else if (remote === undefined) {
+      const local = loadUserscripts();
+      if (local.length > 0) await TC_ACCOUNT.saveUserscripts(local);
+    }
+  } catch {}
 }
 
 function updateUserscriptCountUi() {

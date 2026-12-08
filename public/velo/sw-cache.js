@@ -39,6 +39,8 @@
   var RAM_MAX_SINGLE = 3 * 1024 * 1024;
   var ramMap = new Map();
   var ramBytes = 0;
+  var cacheHits = 0;
+  var cacheMisses = 0;
 
   function ramGet(key) {
     var entry = ramMap.get(key);
@@ -189,18 +191,20 @@
     if (!remote || !isAssetRequest(request)) return null;
     var key = assetKey(remote, request.destination);
     var ramHit = ramGet(key);
-    if (ramHit) return ramHit;
-    if (diskIndexReady && diskKnownKeys && !diskKnownKeys.has(key)) return null;
+    if (ramHit) { cacheHits++; return ramHit; }
+    if (diskIndexReady && diskKnownKeys && !diskKnownKeys.has(key)) { cacheMisses++; return null; }
     try {
       var c = await getAssetCache();
       var hit = await c.match(key);
-      if (!hit) return null;
+      if (!hit) { cacheMisses++; return null; }
       var exp = Number(hit.headers.get(EXPIRES_HEADER) || 0);
       if (exp <= Date.now()) {
         c.delete(key);
         if (diskKnownKeys) diskKnownKeys.delete(key);
+        cacheMisses++;
         return null;
       }
+      cacheHits++;
       var headers = new Headers(hit.headers);
       headers.delete(EXPIRES_HEADER);
       var res = new Response(hit.body, { status: hit.status, statusText: hit.statusText, headers: headers });
@@ -308,6 +312,16 @@
     return null;
   }
 
+  function getStats() {
+    return {
+      ramItems: ramMap.size,
+      ramBytes: ramBytes,
+      diskItems: diskKnownKeys ? diskKnownKeys.size : 0,
+      hits: cacheHits,
+      misses: cacheMisses,
+    };
+  }
+
   self.TCSwCache = {
     runtime: runtime,
     matchAsset: matchAsset,
@@ -316,5 +330,6 @@
     coalesceAsset: coalesceAsset,
     putPrefetchNav: putPrefetchNav,
     takePrefetchNav: takePrefetchNav,
+    getStats: getStats,
   };
 })();

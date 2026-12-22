@@ -3030,6 +3030,8 @@ function _adHide(el, st) {
 function _adOverlayAncestor(el) {
   let best = null, n = el, i = 0;
   while (n && n.nodeType === 1 && i++ < 8) {
+    // 再生欄を含む階層まで来たら、それより外側は隠さない
+    if (window.TC_AD_RULES?.hasPlayer?.(n)) break;
     try {
       const win = n.ownerDocument && n.ownerDocument.defaultView;
       const cs = win && win.getComputedStyle(n);
@@ -3061,6 +3063,21 @@ function _adFixedOverlayAncestor(el) {
   return best;
 }
 
+// 広告URLを持つ要素が見つかったとき、実際に隠す対象を決める（隠さない場合は null）
+function _adUrlHitTarget(el) {
+  const R = window.TC_AD_RULES;
+  const box = _adFixedOverlayAncestor(el);
+  if (el.tagName === 'VIDEO' || el.tagName === 'SOURCE') {
+    // 本編と同じ<video>がプレロール広告を読み込むことがあるので、要素自体は隠さない。
+    // 画面の一部に浮いている動画広告の枠だけ隠す。
+    if (!box || R?.hasPlayerLib?.(box)) return null;
+    const win = box.ownerDocument.defaultView;
+    const r = box.getBoundingClientRect();
+    return (r.width < win.innerWidth * 0.6 && r.height < win.innerHeight * 0.6) ? box : null;
+  }
+  return (box && !R?.hasPlayer?.(box)) ? box : el;
+}
+
 function _adScanText(doc, st) {
   const R = window.TC_AD_RULES;
   if (!R || typeof R.textIsAdNotice !== 'function') return;
@@ -3075,6 +3092,7 @@ function _adScanText(doc, st) {
     const el = n.parentNode;
     if (!el || el.nodeType !== 1) continue;
     if (/^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|TITLE|META|LINK)$/i.test(el.tagName)) continue;
+    if (R.hasPlayer?.(el)) continue;
     let target = _adOverlayAncestor(el);
     if (!target) {
       const s = String(el.className || '') + ' ' + String(el.id || '');
@@ -3116,8 +3134,8 @@ function _adScanDoc(doc, st) {
       } catch {}
     }
     if (!hit) continue;
-    const target = (_adFixedOverlayAncestor(el) || el);
-    _adHide(target, st);
+    const target = _adUrlHitTarget(el);
+    if (target) _adHide(target, st);
   }
 
   try {
@@ -3125,7 +3143,7 @@ function _adScanDoc(doc, st) {
     for (let i = 0; i < slots.length; i++) {
       const el = slots[i];
       const p = el.parentElement;
-      if (p && p !== doc.body && !p.querySelector('img,a,article,h1,h2,h3,p')) _adHide(p, st);
+      if (p && p !== doc.body && !R?.hasPlayer?.(p) && !p.querySelector('img,a,article,h1,h2,h3,p')) _adHide(p, st);
     }
   } catch {}
 

@@ -159,19 +159,306 @@
     return /text\/html/i.test(ct);
   }
 
+  // プロキシされたページ内で動く広告対策ガード（自己完結・ES5）
+  function pageGuard() {
+    if (window.__tcAdGuard) return;
+    window.__tcAdGuard = 1;
+
+    var NOTICE_RE = /(1日間[^。\n]{0,24}広告[^。\n]{0,24}(?:表示されなくな|非表示)|広告が表示されなくなります|広告を非表示に(?:する|して)|広告ブロッカーを(?:検出|無効)|広告ブロックを(?:検出|解除)|adblock(?:er)?\s*(?:detected|disable)|disable\s+(?:your\s+)?adblock)/i;
+    var MARK_RE = /(prm_ad_\d|prmtag|promo-sp|data-clocid|\bclocid\b|_cl_ab|onclick_static|letterrecovery)/i;
+
+    function looksAd(s) {
+      if (!s) return false;
+      s = String(s);
+      if (s.length > 400000) s = s.slice(0, 400000);
+      if (MARK_RE.test(s)) return true;
+      if (/document\.currentScript/i.test(s) && /atob\s*\(/i.test(s) && /charCodeAt\s*\([^)]*%/i.test(s)) return true;
+      if (window.__tcAdDomains && /<(?:script|iframe|ins|embed|object)\b/i.test(s)) {
+        var low = s.toLowerCase();
+        for (var i = 0; i < window.__tcAdDomains.length; i++) {
+          if (low.indexOf(window.__tcAdDomains[i]) !== -1) return true;
+        }
+      }
+      return false;
+    }
+
+    // document.write で書き込まれる広告マークアップを止める
+    try {
+      var dp = Document.prototype;
+      var ow = dp.write, owl = dp.writeln;
+      var filter = function (args) {
+        try {
+          var s = Array.prototype.join.call(args, '');
+          if (looksAd(s)) return true;
+          if (NOTICE_RE.test(s) && /<(?:div|span|p|iframe|video|script|style)\b/i.test(s)) return true;
+        } catch (e) {}
+        return false;
+      };
+      dp.write = function () { if (filter(arguments)) return; return ow.apply(this, arguments); };
+      dp.writeln = function () { if (filter(arguments)) return; return owl.apply(this, arguments); };
+    } catch (e) {}
+
+    // 広告 iframe の srcdoc 生成を止める
+    try {
+      var sd = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'srcdoc');
+      if (sd && sd.set) {
+        Object.defineProperty(HTMLIFrameElement.prototype, 'srcdoc', {
+          configurable: true,
+          enumerable: sd.enumerable,
+          get: sd.get,
+          set: function (v) {
+            try {
+              var s = String(v || '');
+              if (looksAd(s) || NOTICE_RE.test(s)) return;
+            } catch (e) {}
+            return sd.set.call(this, v);
+          }
+        });
+      }
+    } catch (e) {}
+
+    // ユーザー操作なしのポップアップ（ポップアンダー）を抑止
+    try {
+      var owOpen = window.open;
+      window.open = function (url) {
+        try {
+          var u = String(url || '');
+          if (MARK_RE.test(u)) return null;
+          var act = navigator.userActivation;
+          if (act && !act.isActive) return null;
+        } catch (e) {}
+        return owOpen.apply(window, arguments);
+      };
+    } catch (e) {}
+
+    function isHidden(el) {
+      try { return el.getAttribute('data-tc-adhidden') === '1'; } catch (e) { return false; }
+    }
+    function hide(el) {
+      if (!el || el.nodeType !== 1 || isHidden(el)) return;
+      if (el === document.body || el === document.documentElement) return;
+      if (el.id && el.id.indexOf('tc-adblock-') === 0) return;
+      try {
+        el.style.setProperty('display', 'none', 'important');
+        el.setAttribute('data-tc-adhidden', '1');
+      } catch (e) {}
+    }
+    function adish(el) {
+      if (!el || el.nodeType !== 1) return false;
+      var s = String(el.className || '') + ' ' + String(el.id || '');
+      return /adblock|adguard|clickadu|clocid|prmtag|promo-sp|video-slider|vslider|preroll|popunder|interstitial|rewarded-ad|video-ad/i.test(s) ||
+        /(^|[\s_-])(ad|ads|advert|banner|pop|popup|overlay|modal|notice|sponsor)([\s_-]|$)/i.test(s);
+    }
+    function overlayAncestor(el) {
+      var best = null, n = el, i = 0;
+      while (n && n.nodeType === 1 && i++ < 8) {
+        try {
+          var cs = window.getComputedStyle(n);
+          if (cs && (cs.position === 'fixed' || cs.position === 'absolute' || cs.position === 'sticky')) {
+            var z = parseInt(cs.zIndex, 10);
+            if (isNaN(z)) z = 0;
+            var r = n.getBoundingClientRect();
+            if (z >= 50 || (r.width >= window.innerWidth * 0.45 && r.height >= 60)) best = n;
+          }
+        } catch (e) {}
+        n = n.parentNode;
+      }
+      return best;
+    }
+    function scanText(root) {
+      if (!root || !document.createTreeWalker) return;
+      var walker, n, count = 0;
+      try { walker = document.createTreeWalker(root, 4, null, false); } catch (e) { return; }
+      while ((n = walker.nextNode()) && count++ < 5000) {
+        var v = n.nodeValue;
+        if (!v || v.length > 300 || !NOTICE_RE.test(v)) continue;
+        var el = n.parentNode;
+        if (!el || el.nodeType !== 1) continue;
+        if (/^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|TITLE|META|LINK)$/i.test(el.tagName)) continue;
+        var target = overlayAncestor(el);
+        if (!target && adish(el)) target = el;
+        if (target) hide(target);
+      }
+    }
+
+    var SEL = [
+      '[id^="prm_ad_"]', '[class*="prm_ad_"]',
+      '[data-clocid]', '[class*="clocid" i]', '[id*="clocid" i]',
+      '[class*="clickadu" i]', '[id*="clickadu" i]',
+      'iframe[src*="promo-sp"]', 'iframe[src*="clickadu"]',
+      '[class*="video-slider" i]', '[id*="video-slider" i]',
+      '[class*="vslider" i]', '[id*="vslider" i]',
+      '[class*="rewarded-ad" i]', '[id*="rewarded-ad" i]',
+      '[class*="adblock-notice" i]', '[id*="adblock-notice" i]',
+      '[class*="adblock-message" i]', '[id*="adblock-message" i]',
+      '[class*="adblock-overlay" i]', '[id*="adblock-overlay" i]',
+      '[class*="adblock-modal" i]', '[id*="adblock-modal" i]',
+      '[class*="adblocker" i]', '[id*="adblocker" i]',
+      '[class*="ad-block" i]', '[id*="ad-block" i]',
+      '[class*="anti-ad" i]', '[id*="anti-ad" i]',
+      '[class*="video-ad" i]', '[id*="video-ad" i]'
+    ].join(',');
+
+    function scrubElements(root) {
+      if (!root) return;
+      try {
+        if (root.nodeType === 1) {
+          if (root.matches && root.matches(SEL)) hide(root);
+          var list = root.querySelectorAll ? root.querySelectorAll(SEL) : [];
+          for (var i = 0; i < list.length; i++) hide(list[i]);
+        }
+      } catch (e) {}
+      try {
+        var slots = document.querySelectorAll('[id^="prm_ad_"]');
+        for (var j = 0; j < slots.length; j++) {
+          var p = slots[j].parentNode;
+          if (p && p.nodeType === 1 && p !== document.body &&
+              !p.querySelector('img,a,article,h1,h2,h3,p')) hide(p);
+        }
+      } catch (e) {}
+    }
+
+    function start() {
+      scrubElements(document.documentElement);
+      scanText(document.documentElement);
+      if (!window.MutationObserver) return;
+      var timer = 0, pendingText = false;
+      var mo = new MutationObserver(function (records) {
+        try {
+          for (var i = 0; i < records.length; i++) {
+            var r = records[i];
+            if (r.type === 'characterData') { pendingText = true; continue; }
+            if (r.type === 'childList') {
+              for (var j = 0; j < r.addedNodes.length; j++) {
+                var a = r.addedNodes[j];
+                if (a.nodeType === 3 || (a.nodeType === 1 && a.textContent)) pendingText = true;
+              }
+            }
+          }
+        } catch (e) {}
+        if (timer) return;
+        timer = setTimeout(function () {
+          timer = 0;
+          scrubElements(document.documentElement);
+          if (pendingText) {
+            pendingText = false;
+            scanText(document.body || document.documentElement);
+          }
+        }, 400);
+      });
+      try {
+        mo.observe(document.documentElement, {
+          childList: true, subtree: true, characterData: true,
+          attributes: true, attributeFilter: ['src', 'srcdoc', 'class', 'id']
+        });
+      } catch (e) {}
+    }
+
+    if (document.readyState === 'loading') {
+      setTimeout(start, 0);
+      document.addEventListener('DOMContentLoaded', start, { once: true });
+    } else {
+      start();
+    }
+  }
+
+  function sanitizeHtml(html, pageTarget) {
+    var R = self.TC_AD_RULES;
+    if (!R || typeof html !== 'string' || !html) return html;
+
+    // 1) Clickadu: data-clocid の外部スクリプトと、その直前の難読化ローダーを削除
+    try {
+      var clocidRe = /<script\b[^>]*\bdata-clocid\b[^>]*>[\s\S]*?<\/script\s*>/gi;
+      var m;
+      while ((m = clocidRe.exec(html))) {
+        var start = m.index, end = start + m[0].length;
+        var before = html.slice(0, start);
+        var rmStart = start;
+        // 直前に隣接する inline ローダーだけを対象にする（他のscriptを巻き込まない）
+        var prevClose = before.lastIndexOf('</script');
+        if (prevClose !== -1 && /^\s*>\s*$/.test(before.slice(prevClose + 8))) {
+          var prevOpen = before.lastIndexOf('<script', prevClose);
+          if (prevOpen !== -1) {
+            var openEnd = before.indexOf('>', prevOpen);
+            if (openEnd !== -1 && openEnd < prevClose) {
+              var pattrs = before.slice(prevOpen + 7, openEnd);
+              var pbody = before.slice(openEnd + 1, prevClose);
+              if (!/\bsrc\s*=/i.test(pattrs) && pbody.length > 1000 &&
+                  /WebAssembly|atob\s*\(|decodeURI\s*\(/.test(pbody)) {
+                rmStart = prevOpen;
+              }
+            }
+          }
+        }
+        html = html.slice(0, rmStart) + html.slice(end);
+        clocidRe.lastIndex = rmStart;
+      }
+    } catch (e) {}
+
+    // 2) 広告の inline スクリプト / 広告URLを指す script タグを削除
+    try {
+      html = html.replace(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi, function (all, attrs, body) {
+        var srcM = /\bsrc\s*=\s*(["'])([\s\S]*?)\1/i.exec(attrs);
+        if (srcM) {
+          if (pageTarget) {
+            try {
+              if (R.urlBlocked(new URL(srcM[2], pageTarget).href)) return '';
+            } catch (e) {}
+          }
+          return all;
+        }
+        var typeM = /\btype\s*=\s*(["'])([\s\S]*?)\1/i.exec(attrs);
+        if (typeM) {
+          var t = typeM[2].trim().toLowerCase().split(';')[0];
+          if (t && !/^(?:text\/javascript|application\/javascript|application\/x-javascript|text\/ecmascript|application\/ecmascript|module)$/.test(t)) return all;
+        }
+        if (R.scriptIsAd && R.scriptIsAd(body, attrs)) return '';
+        return all;
+      });
+    } catch (e) {}
+
+    // 3) サーバー側で埋め込まれた広告 iframe を削除
+    try {
+      html = html.replace(/<iframe\b([^>]*)>[\s\S]*?<\/iframe\s*>/gi, function (all, attrs) {
+        var srcM = /\bsrc\s*=\s*(["'])([\s\S]*?)\1/i.exec(attrs);
+        if (srcM && pageTarget) {
+          try { if (R.urlBlocked(new URL(srcM[2], pageTarget).href)) return ''; } catch (e) {}
+        }
+        var sdM = /\bsrcdoc\s*=\s*(["'])([\s\S]*?)\1/i.exec(attrs);
+        if (sdM && R.scriptIsAd && R.scriptIsAd(sdM[2], '')) return '';
+        return all;
+      });
+    } catch (e) {}
+
+    // 4) 空になった広告用ラッパーを削除
+    try {
+      html = html.replace(/<div\b[^>]*\bclass\s*=\s*(["'])[^"']*\bpop--excl\b[^"']*\1[^>]*>\s*<\/div\s*>/gi, '');
+    } catch (e) {}
+
+    return html;
+  }
+
   function injectStyle(html) {
     var css = (self.TC_AD_RULES && self.TC_AD_RULES.cssSelector) || '';
-    if (!css) return html;
-    var tag = '<style id="tc-adblock-sw">' + css + '{display:none!important;visibility:hidden!important;height:0!important;width:0!important;}</style>';
+    var tag = '';
+    if (css) {
+      tag += '<style id="tc-adblock-sw">' + css + '{display:none!important;visibility:hidden!important;height:0!important;width:0!important;}</style>';
+    }
+    var doms = (self.TC_AD_RULES && self.TC_AD_RULES.domains) || [];
+    var domJson = JSON.stringify(doms).replace(/</g, '\\u003c');
+    tag += '<script id="tc-adblock-guard" data-tc-adguard="1">window.__tcAdDomains=' + domJson + ';(' + pageGuard.toString() + ')();<\/script>';
     var m = /<head[^>]*>/i.exec(html);
     if (m) return html.slice(0, m.index + m[0].length) + tag + html.slice(m.index + m[0].length);
+    var hm = /<html[^>]*>/i.exec(html);
+    if (hm) return html.slice(0, hm.index + hm[0].length) + tag + html.slice(hm.index + hm[0].length);
     return tag + html;
   }
 
   function injectHtmlSync(html, pageTarget) {
     if (!enabled || !self.TC_AD_RULES || typeof html !== 'string' || !html) return html;
     if (isYoutubeHost(pageTarget) || isChallengeOrAuth(pageTarget) || hostDisabled(pageTarget)) return html;
-    if (html.indexOf('id="tc-adblock-sw"') !== -1) return html;
+    if (html.indexOf('id="tc-adblock-sw"') !== -1 || html.indexOf('id="tc-adblock-guard"') !== -1) return html;
+    html = sanitizeHtml(html, pageTarget);
     return injectStyle(html);
   }
 
@@ -204,5 +491,7 @@
     wrap: wrap,
     injectHtmlSync: injectHtmlSync,
     isEnabled: async function () { if (!loaded) await load(); return enabled; },
+    isEnabledSync: function () { return enabled; },
+    isHostDisabledSync: function (url) { return hostDisabled(url); },
   };
 })();

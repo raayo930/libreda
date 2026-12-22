@@ -1,0 +1,37 @@
+{
+  "name": "libreda-v1",
+  "version": "1.0.0",
+  "description": "Libreda - Velo プロキシエンジン搭載のWebプロキシブラウザ",
+  "type": "module",
+  "engines": {
+    "npm": ">=7.0.0",
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "genPackageLock": "npm i --package-lock-only"
+  },
+  "keywords": [
+    "math"
+  ],
+  "author": "",
+  "license": "AGPL-3.0-only",
+  "dependencies": {
+    "@nebula-services/bare-server-node": "^2.0.4",
+    "@titaniumnetwork-dev/ultraviolet": "3.2.10",
+    "@tomphttp/bare-server-node": "^2.0.1",
+    "bgutils-js": "^4.0.3",
+    "compression": "1.8.1",
+    "dotenv": "^16.3.1",
+    "express": "^4.18.2",
+    "ipaddr.js": "^2.5.0",
+    "jsdom": "^24.1.3",
+    "undici": "^8.14.1",
+    "web-push": "^3.6.7",
+    "ws": "^8.20.1"
+  },
+  "devDependencies": {
+    "eslint": "^9.6.0",
+    "prettier": "^3.0.3"
+  }
+}

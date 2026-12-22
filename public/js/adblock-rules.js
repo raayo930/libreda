@@ -1,66 +1,82 @@
 (function (root) {
-var CSS_LIST = [
+  // --- 動画の再生欄を誤って消さないための定義 ---
+  // 代表的な動画プレイヤー本体
+  var PLAYER_LIB = '.video-js,.jwplayer,.plyr,.dplayer,.flowplayer,.fp-player,#kt_player,.fluid_video_wrapper,' +
+    '.mejs-container,.html5-video-player,.art-video-player,.xgplayer,.shaka-video-container';
+  // これを中に含む要素は「再生欄の入れ物」とみなす
+  var PLAYER_CONTENT = 'video,iframe[allowfullscreen],iframe[allow*="fullscreen"],#player,#video-player,' + PLAYER_LIB;
+  // この要素自体は絶対に隠さない
+  var PLAYER_SELF = 'html,body,video,input,progress,[role="slider"],#player,.player,#video-player,.video-player,' +
+    '#videoplayer,.videoplayer,' + PLAYER_LIB;
 
-  'ins.adsbygoogle', 'ins[data-ad-slot]', '[data-ad-client]',
-  '[id^="google_ads"]', '[id^="div-gpt-ad"]', '[id^="aswift"]', '[id^="gpt_unit"]',
-  'iframe[id^="google_ads_iframe"]', '[data-google-query-id]',
+  // 広告ネットワーク固有の目印：中に動画があっても隠す
+  var CSS_AD = [
+    'ins.adsbygoogle', 'ins[data-ad-slot]', '[data-ad-client]', '[id^="google_ads"]',
+    '[id^="div-gpt-ad"]', '[id^="aswift"]', '[id^="gpt_unit"]', 'iframe[id^="google_ads_iframe"]',
+    '[data-google-query-id]', '[id^="taboola-"]', '[class*="taboola"]', '[class*="outbrain"]',
+    '[id^="outbrain"]', '.OUTBRAIN', '[class*="adsbygoogle"]', 'amp-ad',
+    'amp-embed', 'amp-fx-flying-carpet', '[class*="exoclick"]', '[id*="exoclick"]',
+    '[id^="prm_ad_"]', '[class*="prm_ad_"]', '[id*="prmtag" i]', '[class*="prmtag" i]',
+    '[id*="prm-ad" i]', '[class*="prm-ad" i]', '[id^="gladIL_"]', 'a.pr_url',
+    '[id^="vx_area_"]', '[id^="vx_load_"]', '[id^="vx_close_"]', '[class^="vx_ad_"]',
+    '[class*=" vx_ad_"]', '[class*="exo-native"]', '[class*="exo_wrapper"]', '[class*="eas6a97888e"]',
+    '[class*="trafficjunky"]', '[id*="trafficjunky"]', '[class*="juicyads"]', '[id*="juicyads"]',
+    '[class*="adsterra"]', '[id*="adsterra"]', 'ins[data-zoneid]', 'iframe[data-zoneid]',
+    '[data-clocid]', '[class*="clocid" i]', '[id*="clocid" i]', '[class*="clickadu" i]',
+    '[id*="clickadu" i]'
+  ];
 
-  '[id^="taboola-"]', '[class*="taboola"]', '[class*="outbrain"]', '[id^="outbrain"]', '.OUTBRAIN',
+  // 浮遊型の動画広告：プレイヤー本体を含む場合だけ残す
+  var CSS_SLIDER = [
+    '[class*="video-slider" i]', '[id*="video-slider" i]', '[class*="vslider" i]', '[id*="vslider" i]'
+  ];
 
-  '[class^="ad-"]', '[class*=" ad-"]', '[id^="ad-"]', '[id*=" ad-"]',
-  '[class*="adsbygoogle"]', '[class*="advert"]', '[class*="AdSlot"]', '[class*="adbox" i]',
+  // 汎用的な部分一致（誤爆しやすい）：動画や埋め込みプレイヤーを含む場合は残す
+  var CSS_GENERIC = [
+    '[class^="ad-"]', '[class*=" ad-"]', '[id^="ad-"]', '[id*=" ad-"]',
+    '[class*="advert"]', '[class*="AdSlot"]', '[class*="adbox" i]', '[class*="popunder"]',
+    '[id*="popunder"]', '[class*="interstitial"]', '[id*="interstitial"]', '[aria-label*="advertisement" i]',
+    '[title*="advertisement" i]', '[class*="adbanner" i]', '[id*="adbanner" i]', '[class*="ad-slot" i]',
+    '[id*="ad-slot" i]', '[class*="adslot" i]', '[id*="adslot" i]', '[class*="clickunder"]',
+    '[id*="clickunder"]', '[class*="preroll"]', '[id*="preroll"]', '[class*="overlay-ad"]',
+    '[id*="overlay-ad"]', '[class*="sponsor"]', '[id*="sponsor"]', '[class*="ad-wrap"]',
+    '[class*="ad-area"]', '[class*="ad-box"]', '[class*="ad-space"]', '[class*="ad-label"]',
+    '[class*="adsense"]', '[id*="adsense"]', '[class*="my-ad"]', '[class*="post-ad"]',
+    '[class*="article-ad"]', '[class*="entry-ad"]', '[class*="single-ad"]', '[id*="ad-wrap"]',
+    '[id*="ad-area"]', '[id*="ad-box"]', '[class*="tj-ad"]', '[id*="tj-ad"]',
+    '[class*="ts-ad"]', '[id*="ts-ad"]', '[class*="ts-interstitial"]', '[id*="ts-interstitial"]',
+    '[class*="pop-under"]', '[id*="pop-under"]', '[class*="ad-overlay"]', '[id*="ad-overlay"]',
+    '[class*="ad_overlay"]', '[id*="ad_overlay"]', '[class*="floating-ad"]', '[id*="floating-ad"]',
+    '[class*="sticky-ad"]', '[id*="sticky-ad"]', '[class*="footer-ad"]', '[id*="footer-ad"]',
+    '[class*="banner-ad"]', '[id*="banner-ad"]', '[class*="sidebar-ad"]', '[id*="sidebar-ad"]',
+    '[class*="ad_banner"]', '[id*="ad_banner"]', '[class*="ad_box"]', '[id*="ad_box"]',
+    '[class*="ad_wrap"]', '[id*="ad_wrap"]', '[class*="ad_area"]', '[id*="ad_area"]',
+    '[class*="ad_slot"]', '[id*="ad_slot"]', '[class*="ad_space"]', '[id*="ad_space"]',
+    '[data-ad-zone]', '[data-adzone]', '[data-spot-id]', '[class*="rewarded-ad" i]',
+    '[id*="rewarded-ad" i]', '[class*="video-ad" i]', '[id*="video-ad" i]', '[class*="video_ad" i]',
+    '[id*="video_ad" i]', '[class*="adblock-notice" i]', '[id*="adblock-notice" i]', '[class*="adblock-message" i]',
+    '[id*="adblock-message" i]', '[class*="adblock-overlay" i]', '[id*="adblock-overlay" i]', '[class*="adblock-modal" i]',
+    '[id*="adblock-modal" i]', '[class*="adblocker" i]', '[id*="adblocker" i]', '[class*="ad-block" i]',
+    '[id*="ad-block" i]', '[class*="anti-ad" i]', '[id*="anti-ad" i]', '[class*="antiad" i]',
+    '[id*="antiad" i]'
+  ];
 
-  '[class*="popunder"]', '[id*="popunder"]', '[class*="interstitial"]', '[id*="interstitial"]',
-  'amp-ad', 'amp-embed', 'amp-fx-flying-carpet',
+  function cssGroup(list, keepIfContains) {
+    return ':is(' + list.join(',') + '):not(' + PLAYER_SELF + ')' +
+      (keepIfContains ? ':not(:has(' + keepIfContains + '))' : '');
+  }
+  var CSS_SELECTOR = [
+    cssGroup(CSS_AD),
+    cssGroup(CSS_SLIDER, PLAYER_LIB),
+    cssGroup(CSS_GENERIC, PLAYER_CONTENT)
+  ].join(',');
 
-  '[aria-label*="advertisement" i]', '[title*="advertisement" i]',
-
-  '[class*="exoclick"]', '[id*="exoclick"]',
-  '[class*="adbanner" i]', '[id*="adbanner" i]',
-  '[class*="ad-slot" i]', '[id*="ad-slot" i]', '[class*="adslot" i]', '[id*="adslot" i]',
-  '[class*="clickunder"]', '[id*="clickunder"]',
-  '[class*="preroll"]', '[id*="preroll"]',
-  '[class*="overlay-ad"]', '[id*="overlay-ad"]',
-  '[class*="sponsor"]', '[id*="sponsor"]',
-
-  '[class*="ad-wrap"]', '[class*="ad-area"]', '[class*="ad-box"]', '[class*="ad-space"]',
-  '[class*="ad-label"]', '[class*="adsense"]', '[id*="adsense"]', '[class*="my-ad"]',
-  '[class*="post-ad"]', '[class*="article-ad"]', '[class*="entry-ad"]', '[class*="single-ad"]',
-  '[id*="ad-wrap"]', '[id*="ad-area"]', '[id*="ad-box"]',
-
-  '[id^="prm_ad_"]', '[class*="prm_ad_"]', '[id*="prmtag" i]', '[class*="prmtag" i]',
-  '[id*="prm-ad" i]', '[class*="prm-ad" i]',
-  '[id^="gladIL_"]', 'a.pr_url',
-  '[id^="vx_area_"]', '[id^="vx_load_"]', '[id^="vx_close_"]', '[class^="vx_ad_"]', '[class*=" vx_ad_"]',
-  '[class*="exo-native"]', '[class*="exo_wrapper"]', '[class*="eas6a97888e"]',
-  '[class*="tj-ad"]', '[id*="tj-ad"]', '[class*="trafficjunky"]', '[id*="trafficjunky"]',
-  '[class*="juicyads"]', '[id*="juicyads"]',
-  '[class*="ts-ad"]', '[id*="ts-ad"]', '[class*="ts-interstitial"]', '[id*="ts-interstitial"]',
-  '[class*="adsterra"]', '[id*="adsterra"]',
-  '[class*="pop-under"]', '[id*="pop-under"]',
-  '[class*="ad-overlay"]', '[id*="ad-overlay"]', '[class*="ad_overlay"]', '[id*="ad_overlay"]',
-  '[class*="floating-ad"]', '[id*="floating-ad"]', '[class*="sticky-ad"]', '[id*="sticky-ad"]',
-  '[class*="footer-ad"]', '[id*="footer-ad"]', '[class*="banner-ad"]', '[id*="banner-ad"]',
-  '[class*="sidebar-ad"]', '[id*="sidebar-ad"]',
-  '[class*="ad_banner"]', '[id*="ad_banner"]', '[class*="ad_box"]', '[id*="ad_box"]',
-  '[class*="ad_wrap"]', '[id*="ad_wrap"]', '[class*="ad_area"]', '[id*="ad_area"]',
-  '[class*="ad_slot"]', '[id*="ad_slot"]', '[class*="ad_space"]', '[id*="ad_space"]',
-  'ins[data-zoneid]', 'iframe[data-zoneid]', '[data-ad-zone]', '[data-adzone]', '[data-spot-id]',
-
-  '[data-clocid]', '[class*="clocid" i]', '[id*="clocid" i]',
-  '[class*="clickadu" i]', '[id*="clickadu" i]',
-  '[class*="video-slider" i]', '[id*="video-slider" i]',
-  '[class*="vslider" i]', '[id*="vslider" i]',
-  '[class*="rewarded-ad" i]', '[id*="rewarded-ad" i]',
-  '[class*="video-ad" i]', '[id*="video-ad" i]', '[class*="video_ad" i]', '[id*="video_ad" i]',
-  '[class*="adblock-notice" i]', '[id*="adblock-notice" i]',
-  '[class*="adblock-message" i]', '[id*="adblock-message" i]',
-  '[class*="adblock-overlay" i]', '[id*="adblock-overlay" i]',
-  '[class*="adblock-modal" i]', '[id*="adblock-modal" i]',
-  '[class*="adblocker" i]:not(body):not(html)', '[id*="adblocker" i]:not(body):not(html)',
-  '[class*="ad-block" i]:not(body):not(html)', '[id*="ad-block" i]:not(body):not(html)',
-  '[class*="anti-ad" i]', '[id*="anti-ad" i]', '[class*="antiad" i]', '[id*="antiad" i]'
-];
+  function matchesOrContains(el, sel) {
+    if (!el || el.nodeType !== 1) return false;
+    try { return el.matches(sel) || !!el.querySelector(sel); } catch (e) { return false; }
+  }
+  function hasPlayer(el) { return matchesOrContains(el, PLAYER_CONTENT); }
+  function hasPlayerLib(el) { return matchesOrContains(el, PLAYER_LIB); }
 
   var DOMAINS = [
     'doubleclick.net', 'googlesyndication', 'googleadservices', 'adservice.google', 'amazon-adsystem',
@@ -111,12 +127,16 @@ var CSS_LIST = [
     /\/static\/adManager\.js(\?|$)/i,
     /^\/advertising\.js(\?|$)/i,
     /^\/sfp\.js(\?|$)/i,
-    /\/solid\.gif\?.*febuild=/i,
-    /\/get\/\d+\?.*febuild=/i,
     /\/pixel\/ase(\?|$)/i,
     /\/popunder[\w.-]*\.js(\?|$)/i,
     /\/clickunder[\w.-]*\.js(\?|$)/i,
     /\/(?:ad|ads)[-_]?(?:banner|iframe|frame|widget|tag|script|loader|serve|delivery|rotator|engine)\.(?:js|html|php)(\?|$)/i
+  ];
+
+  // クエリ部分まで見る必要があるものだけ
+  var QUERY_PATTERNS = [
+    /\/solid\.gif\?.*febuild=/i,
+    /\/get\/\d+\?.*febuild=/i
   ];
 
   var HOST_SUFFIXES = [
@@ -178,9 +198,18 @@ var CSS_LIST = [
     try { u = new URL(String(url)); } catch (e) { return false; }
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
     if (hostBlocked(u.hostname)) return true;
+    // クエリには広告タグURLが入ることがある（プレイヤー埋め込みの ?adtag=...doubleclick... など）。
+    // クエリまで判定するとプレイヤーごと遮断してしまうので、パスだけを見る。
+    for (var i = 0; i < PATH_PATTERNS.length; i++) if (PATH_PATTERNS[i].test(u.pathname)) return true;
     var pq = u.pathname + u.search;
-    for (var i = 0; i < PATH_PATTERNS.length; i++) if (PATH_PATTERNS[i].test(pq)) return true;
+    for (var q = 0; q < QUERY_PATTERNS.length; q++) if (QUERY_PATTERNS[q].test(pq)) return true;
     return false;
+  }
+
+  // 動画プレイヤーを初期化するスクリプトは、広告URLを含んでいても消さない
+  var PLAYER_SCRIPT_RE = /\b(?:videojs|jwplayer|fluidPlayer|flowplayer|kt_player)\s*\(|\bnew\s+(?:Plyr|DPlayer|Hls|Artplayer|Playerjs|Clappr\.Player|shaka\.Player)\b|\.m3u8\b/;
+  function isPlayerScript(text) {
+    return PLAYER_SCRIPT_RE.test(String(text || '').slice(0, 600000));
   }
 
   // 広告ローダー（inline / 外部JS）の特徴を判定する
@@ -190,6 +219,7 @@ var CSS_LIST = [
     if (/\bdata-clocid\b/i.test(a)) return true;
     if (!t) return false;
     if (t.length > 600000) t = t.slice(0, 600000);
+    if (isPlayerScript(t)) return false;
 
     // PRM / promo-sp の難読化ローダー・タグ
     if (/prm_ad_\d|prmtag\s*\.|promo-sp\.com|ssp\.promo-sp/i.test(t)) return true;
@@ -212,7 +242,12 @@ var CSS_LIST = [
   }
 
   root.TC_AD_RULES = {
-    cssSelector: CSS_LIST.join(','),
+    cssSelector: CSS_SELECTOR,
+    playerLib: PLAYER_LIB,
+    playerContent: PLAYER_CONTENT,
+    hasPlayer: hasPlayer,
+    hasPlayerLib: hasPlayerLib,
+    isPlayerScript: isPlayerScript,
     domains: DOMAINS,
     hostBlocked: hostBlocked,
     urlBlocked: urlBlocked,

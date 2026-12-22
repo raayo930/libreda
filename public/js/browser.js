@@ -910,6 +910,15 @@ function _withTimeout(promise, ms = 8000, label = 'operation') {
   });
 }
 
+// ホーム画面で先読みされた場合は、開かれるまでここで待つ。
+// 待つ間はタブを表示しないので、ページの読み込みやタブの保存は起きない
+function _waitForActivation() {
+  let frame = null;
+  try { frame = window.frameElement; } catch {}
+  if (!frame || frame.dataset.preload !== '1') return Promise.resolve();
+  return new Promise(resolve => window.addEventListener('tc:activate', resolve, { once: true }));
+}
+
 window.addEventListener('DOMContentLoaded', async () => {
 
   _applyTheme(getGoTheme());
@@ -961,11 +970,6 @@ window.addEventListener('DOMContentLoaded', async () => {
       }
     }
 
-    const plainInitial = sessionStorage.getItem('xrInitialUrl');
-    sessionStorage.removeItem('xrInitialUrl');
-    const initialURL = sessionStorage.getItem('uvURL');
-    sessionStorage.removeItem('uvURL');
-
     _showLoading('プロキシを準備しています...');
     await Promise.all([purgePromise, proxyPromise, xr1Promise]);
 
@@ -977,6 +981,15 @@ window.addEventListener('DOMContentLoaded', async () => {
     } catch (e) {
       try { console.warn('[go] loadTabsFromStorage timeout/fail:', e && e.message); } catch {}
     }
+
+    _hideLoading();
+    await _waitForActivation();
+
+    // 開く URL は、開かれた時点のものを読む
+    const plainInitial = sessionStorage.getItem('xrInitialUrl');
+    sessionStorage.removeItem('xrInitialUrl');
+    const initialURL = sessionStorage.getItem('uvURL');
+    sessionStorage.removeItem('uvURL');
 
     if (plainInitial || initialURL) {
       const strictHttpUrl = (s) => typeof s === 'string' && /^https?:\/\/[!-~]+$/i.test(s);

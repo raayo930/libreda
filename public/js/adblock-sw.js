@@ -172,7 +172,8 @@
       if (s.length > 400000) s = s.slice(0, 400000);
       if (MARK_RE.test(s)) return true;
       if (/document\.currentScript/i.test(s) && /atob\s*\(/i.test(s) && /charCodeAt\s*\([^)]*%/i.test(s)) return true;
-      if (window.__tcAdDomains && /<(?:script|iframe|ins|embed|object)\b/i.test(s)) {
+      if (window.__tcAdDomains && !/<video\b|allowfullscreen/i.test(s) &&
+          /<(?:script|iframe|ins|embed|object)\b/i.test(s)) {
         var low = s.toLowerCase();
         for (var i = 0; i < window.__tcAdDomains.length; i++) {
           if (low.indexOf(window.__tcAdDomains[i]) !== -1) return true;
@@ -189,7 +190,8 @@
         try {
           var s = Array.prototype.join.call(args, '');
           if (looksAd(s)) return true;
-          if (NOTICE_RE.test(s) && /<(?:div|span|p|iframe|video|script|style)\b/i.test(s)) return true;
+          if (NOTICE_RE.test(s) && !/<video\b|allowfullscreen/i.test(s) &&
+              /<(?:div|span|p|iframe|script|style)\b/i.test(s)) return true;
         } catch (e) {}
         return false;
       };
@@ -208,7 +210,7 @@
           set: function (v) {
             try {
               var s = String(v || '');
-              if (looksAd(s) || NOTICE_RE.test(s)) return;
+              if (looksAd(s) || (NOTICE_RE.test(s) && !/<video\b|allowfullscreen/i.test(s))) return;
             } catch (e) {}
             return sd.set.call(this, v);
           }
@@ -229,6 +231,11 @@
         return owOpen.apply(window, arguments);
       };
     } catch (e) {}
+
+    var PLAYER = window.__tcAdPlayer || { lib: '.video-js', content: 'video' };
+    function has(el, sel) {
+      try { return el.matches(sel) || !!el.querySelector(sel); } catch (e) { return false; }
+    }
 
     function isHidden(el) {
       try { return el.getAttribute('data-tc-adhidden') === '1'; } catch (e) { return false; }
@@ -261,6 +268,8 @@
           }
         } catch (e) {}
         n = n.parentNode;
+        // 再生欄を含む階層まで来たら、それより外側は隠さない
+        if (n && n.nodeType === 1 && has(n, PLAYER.content)) break;
       }
       return best;
     }
@@ -274,37 +283,35 @@
         var el = n.parentNode;
         if (!el || el.nodeType !== 1) continue;
         if (/^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|TITLE|META|LINK)$/i.test(el.tagName)) continue;
+        if (has(el, PLAYER.content)) continue;
         var target = overlayAncestor(el);
         if (!target && adish(el)) target = el;
         if (target) hide(target);
       }
     }
 
+    // 汎用的な名前（ad-block, video-ad など）は、再生欄を考慮するCSS側だけで隠す
     var SEL = [
       '[id^="prm_ad_"]', '[class*="prm_ad_"]',
       '[data-clocid]', '[class*="clocid" i]', '[id*="clocid" i]',
       '[class*="clickadu" i]', '[id*="clickadu" i]',
       'iframe[src*="promo-sp"]', 'iframe[src*="clickadu"]',
       '[class*="video-slider" i]', '[id*="video-slider" i]',
-      '[class*="vslider" i]', '[id*="vslider" i]',
-      '[class*="rewarded-ad" i]', '[id*="rewarded-ad" i]',
-      '[class*="adblock-notice" i]', '[id*="adblock-notice" i]',
-      '[class*="adblock-message" i]', '[id*="adblock-message" i]',
-      '[class*="adblock-overlay" i]', '[id*="adblock-overlay" i]',
-      '[class*="adblock-modal" i]', '[id*="adblock-modal" i]',
-      '[class*="adblocker" i]', '[id*="adblocker" i]',
-      '[class*="ad-block" i]', '[id*="ad-block" i]',
-      '[class*="anti-ad" i]', '[id*="anti-ad" i]',
-      '[class*="video-ad" i]', '[id*="video-ad" i]'
+      '[class*="vslider" i]', '[id*="vslider" i]'
     ].join(',');
+
+    function hideAd(el) {
+      if (/^(VIDEO|INPUT|PROGRESS)$/.test(el.tagName) || has(el, PLAYER.lib)) return;
+      hide(el);
+    }
 
     function scrubElements(root) {
       if (!root) return;
       try {
         if (root.nodeType === 1) {
-          if (root.matches && root.matches(SEL)) hide(root);
+          if (root.matches && root.matches(SEL)) hideAd(root);
           var list = root.querySelectorAll ? root.querySelectorAll(SEL) : [];
-          for (var i = 0; i < list.length; i++) hide(list[i]);
+          for (var i = 0; i < list.length; i++) hideAd(list[i]);
         }
       } catch (e) {}
       try {
@@ -312,7 +319,7 @@
         for (var j = 0; j < slots.length; j++) {
           var p = slots[j].parentNode;
           if (p && p.nodeType === 1 && p !== document.body &&
-              !p.querySelector('img,a,article,h1,h2,h3,p')) hide(p);
+              !has(p, PLAYER.content) && !p.querySelector('img,a,article,h1,h2,h3,p')) hide(p);
         }
       } catch (e) {}
     }
@@ -382,7 +389,7 @@
             if (openEnd !== -1 && openEnd < prevClose) {
               var pattrs = before.slice(prevOpen + 7, openEnd);
               var pbody = before.slice(openEnd + 1, prevClose);
-              if (!/\bsrc\s*=/i.test(pattrs) && pbody.length > 1000 &&
+              if (!/\bsrc\s*=/i.test(pattrs) && pbody.length > 1000 && !R.isPlayerScript(pbody) &&
                   /WebAssembly|atob\s*\(|decodeURI\s*\(/.test(pbody)) {
                 rmStart = prevOpen;
               }
@@ -445,7 +452,9 @@
     }
     var doms = (self.TC_AD_RULES && self.TC_AD_RULES.domains) || [];
     var domJson = JSON.stringify(doms).replace(/</g, '\\u003c');
-    tag += '<script id="tc-adblock-guard" data-tc-adguard="1">window.__tcAdDomains=' + domJson + ';(' + pageGuard.toString() + ')();<\/script>';
+    var R = self.TC_AD_RULES || {};
+    var playerJson = JSON.stringify({ lib: R.playerLib, content: R.playerContent }).replace(/</g, '\\u003c');
+    tag += '<script id="tc-adblock-guard" data-tc-adguard="1">window.__tcAdDomains=' + domJson + ';window.__tcAdPlayer=' + playerJson + ';(' + pageGuard.toString() + ')();<\/script>';
     var m = /<head[^>]*>/i.exec(html);
     if (m) return html.slice(0, m.index + m[0].length) + tag + html.slice(m.index + m[0].length);
     var hm = /<html[^>]*>/i.exec(html);

@@ -300,12 +300,6 @@ html[data-theme="custom"] #tc-loading-overlay {
     <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8l6 6"/><path d="M4 14l6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="M22 22l-5-10-5 10"/><path d="M14 18h6"/></svg>
   </button>
 
-  <div id="ext-btn-area">
-    <button class="bottom-nav-btn" id="ext-btn" data-panel-toggle="ext" onclick="toggleExtPanel()" title="拡張機能">
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/></svg>
-    </button>
-  </div>
-
   <button class="bottom-nav-btn" id="add-bookmark-btn" data-panel-toggle="bookmark" onclick="addBookmark()" title="このページをブックマークに追加">
     <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
   </button>
@@ -365,43 +359,6 @@ html[data-theme="custom"] #tc-loading-overlay {
   <div id="history-list"></div>
 </div>
 
-<div id="ext-panel">
-  <div class="ext-panel-header" style="justify-content:space-between;">
-    <span style="display:flex;align-items:center;gap:8px;">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/></svg>
-      拡張機能
-    </span>
-    <button type="button" class="panel-close-btn" onclick="closeAllPanels()" title="閉じる" aria-label="閉じる"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
-  </div>
-  <div class="mo-divider"></div>
-  <button class="ext-row" id="ext-row-adblock" onclick="toggleAdblock()" title="広告ブロック（β）">
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
-    <span class="ext-row-name">広告ブロック <span class="ext-badge-inline">β</span></span>
-    <span class="ext-switch" id="ext-switch-adblock"></span>
-  </button>
-  <div class="mo-divider"></div>
-  <div class="ext-section-block">
-    <div class="ext-section-title">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-      <span>タブ自動スリープ</span>
-      <span class="ext-sleep-badge" id="ext-sleep-count">0件休止中</span>
-    </div>
-    <div class="ck-seg" id="tab-sleep-seg">
-      <button type="button" data-min="0" onclick="setTabSleepMinutes(0)">OFF</button>
-      <button type="button" data-min="5" onclick="setTabSleepMinutes(5)">5分</button>
-      <button type="button" data-min="15" onclick="setTabSleepMinutes(15)">15分</button>
-      <button type="button" data-min="30" onclick="setTabSleepMinutes(30)">30分</button>
-    </div>
-    <button type="button" class="ext-mini-action" onclick="sleepInactiveTabsNow()">非アクティブタブを今すぐスリープ</button>
-  </div>
-  <div class="mo-divider"></div>
-  <button type="button" class="ext-row" data-panel-toggle="userscript" onclick="event.stopPropagation();openUserscriptPanel()">
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
-    <span class="ext-row-name">カスタム CSS / JS</span>
-    <span class="ext-count-pill" id="ext-us-count">0</span>
-  </button>
-</div>
-
 <div id="translate-panel">
   <div class="ext-panel-header" style="justify-content:space-between;">
     <span style="display:flex;align-items:center;gap:8px;">
@@ -436,42 +393,6 @@ html[data-theme="custom"] #tc-loading-overlay {
       <button type="button" class="tr-btn-primary" id="tr-run-btn" onclick="translateCurrentPage()">このページを翻訳</button>
       <button type="button" class="tr-btn-ghost" id="tr-restore-btn" onclick="restoreCurrentPageTranslation()" disabled>原文に戻す</button>
     </div>
-  </div>
-</div>
-
-<div id="userscript-panel">
-  <div class="ext-panel-header" style="justify-content:space-between;">
-    <span style="display:flex;align-items:center;gap:8px;">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
-      カスタム CSS / JS
-    </span>
-    <button type="button" class="panel-close-btn" onclick="closeAllPanels()" title="閉じる" aria-label="閉じる"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
-  </div>
-  <div class="mo-divider"></div>
-  <div class="us-scroll">
-    <div class="us-section-label">定番プリセット（1クリック追加）</div>
-    <div class="us-presets" id="us-presets">
-      <button type="button" class="us-preset-chip" onclick="event.stopPropagation();addUserscriptPreset('unlock_copy')">コピー禁止解除</button>
-    </div>
-    <div class="us-section-label" style="margin-top:10px;">登録済みルール</div>
-    <div id="us-list" class="us-list"></div>
-    <div class="mo-divider" style="margin:10px 0;"></div>
-    <form id="us-form" class="us-form" onsubmit="saveUserscriptFromForm(event)">
-      <input type="hidden" id="us-edit-id" value="">
-      <div class="us-form-row">
-        <input type="text" id="us-name" class="us-input" placeholder="ルール名（例: 余白を広げる）" maxlength="40" required>
-        <div class="us-type-seg" id="us-type-seg">
-          <button type="button" data-type="css" class="active" onclick="setUserscriptFormType('css')">CSS</button>
-          <button type="button" data-type="js" onclick="setUserscriptFormType('js')">JS</button>
-        </div>
-      </div>
-      <input type="text" id="us-host" class="us-input" placeholder="対象ドメイン（例: example.com / * で全サイト）" autocomplete="off" spellcheck="false">
-      <textarea id="us-code" class="us-textarea" rows="4" placeholder="CSS または JavaScript を入力…" spellcheck="false" required></textarea>
-      <div class="us-form-actions">
-        <button type="button" class="tr-btn-ghost" id="us-cancel-btn" onclick="resetUserscriptForm()" style="display:none;">キャンセル</button>
-        <button type="submit" class="tr-btn-primary" id="us-save-btn">保存して適用</button>
-      </div>
-    </form>
   </div>
 </div>
 
@@ -542,10 +463,6 @@ html[data-theme="custom"] #tc-loading-overlay {
     </div>
   </div>
   <div class="mo-divider"></div>
-  <button type="button" class="ext-row" id="site-userscript-btn" data-panel-toggle="userscript" onclick="event.stopPropagation();openUserscriptPanel(true)">
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
-    <span class="ext-row-name">このサイトのカスタム CSS / JS</span>
-  </button>
   <button type="button" class="ext-row" id="site-clear-cookie-btn" onclick="deleteCookiesForSite()">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
     <span class="ext-row-name">このサイトのCookieを削除</span>
@@ -626,14 +543,24 @@ html[data-theme="custom"] #tc-loading-overlay {
 
   <div class="mo-divider"></div>
   <div class="mo-section-label">ツール・設定</div>
-  <button type="button" class="mo-item" data-panel-toggle="userscript" onclick="event.stopPropagation();openUserscriptPanel()">
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
-    <span class="mo-item-text">カスタム CSS / JS</span>
-  </button>
   <button type="button" class="mo-item" data-panel-toggle="cookie" onclick="event.stopPropagation();openSinglePanel('cookie')">
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a4 4 0 0 0 5 5 4 4 0 0 0 4.8 4.8z"/><circle cx="8.5" cy="12" r="1"/><circle cx="12" cy="16" r="1"/><circle cx="14" cy="11" r="1"/></svg>
     <span class="mo-item-text">Cookie 設定</span>
   </button>
+  <div class="ext-section-block">
+    <div class="ext-section-title">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      <span>タブ自動スリープ</span>
+      <span class="ext-sleep-badge" id="ext-sleep-count">0件休止中</span>
+    </div>
+    <div class="ck-seg" id="tab-sleep-seg">
+      <button type="button" data-min="0" onclick="setTabSleepMinutes(0)">OFF</button>
+      <button type="button" data-min="5" onclick="setTabSleepMinutes(5)">5分</button>
+      <button type="button" data-min="15" onclick="setTabSleepMinutes(15)">15分</button>
+      <button type="button" data-min="30" onclick="setTabSleepMinutes(30)">30分</button>
+    </div>
+    <button type="button" class="ext-mini-action" onclick="sleepInactiveTabsNow()">非アクティブタブを今すぐスリープ</button>
+  </div>
   <div class="mo-devtools-row">
     <button type="button" class="mo-dev-btn" onclick="toggleLogPanel();closeAllPanels()">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>

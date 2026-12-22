@@ -27,11 +27,10 @@
     return false;
   }
 
+  // 広告ブロックは標準機能（常時有効）。キャッシュに残った旧「全体OFF」設定は無視する。
   async function load() {
     try {
       var c = await caches.open(CACHE);
-      var r = await c.match(KEY);
-      if (r) enabled = (await r.text()) !== '0';
       var a = await c.match(ALLOW_KEY);
       if (a) {
         var arr = JSON.parse(await a.text());
@@ -43,7 +42,7 @@
   self.addEventListener('message', function (e) {
     var d = e.data;
     if (!d || d.type !== 'tc-adblock') return;
-    enabled = !!d.enabled;
+    enabled = true;
     if (Array.isArray(d.disabledHosts)) {
       disabledHosts = d.disabledHosts.map(normHost).filter(Boolean);
     }
@@ -51,7 +50,7 @@
     var p = caches.open(CACHE)
       .then(function (c) {
         return Promise.all([
-          c.put(KEY, new Response(enabled ? '1' : '0')),
+          c.put(KEY, new Response('1')),
           c.put(ALLOW_KEY, new Response(JSON.stringify(disabledHosts))),
         ]);
       })
@@ -490,7 +489,7 @@
   self.TCAdblock = {
     wrap: wrap,
     injectHtmlSync: injectHtmlSync,
-    isEnabled: async function () { if (!loaded) await load(); return enabled; },
+    isEnabled: async function () { return enabled; },
     isEnabledSync: function () { return enabled; },
     isHostDisabledSync: function (url) { return hostDisabled(url); },
   };

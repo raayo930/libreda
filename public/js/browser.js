@@ -952,7 +952,6 @@ window.addEventListener('DOMContentLoaded', async () => {
         try {
           await _withTimeout(Promise.all([
             _syncWorkspaces(),
-            _syncUserscripts(),
             _syncSiteZoom(),
             (window.LIBREDA_SHORTCUTS && LIBREDA_SHORTCUTS.syncFromAccount) ? LIBREDA_SHORTCUTS.syncFromAccount() : Promise.resolve(),
           ]), 5000, 'syncExtendedData');
@@ -1021,11 +1020,9 @@ window.addEventListener('DOMContentLoaded', async () => {
         ['#bookmark-panel', 'bookmark'],
         ['#history-panel', 'history'],
         ['#more-options-panel', 'more'],
-        ['#ext-panel', 'ext'],
         ['#cookie-panel', 'cookie'],
         ['#site-panel', 'site'],
         ['#translate-panel', 'translate'],
-        ['#userscript-panel', 'userscript'],
       ].forEach(([selector, key]) => {
         const panel = document.querySelector(selector);
         if (!panel || !panel.classList.contains('open')) return;
@@ -1065,7 +1062,6 @@ window.addEventListener('DOMContentLoaded', async () => {
       await _syncBookmarks();
       await _syncHistory();
       await _syncWorkspaces();
-      await _syncUserscripts();
       await _syncSiteZoom();
       if (window.LIBREDA_SHORTCUTS && typeof LIBREDA_SHORTCUTS.syncFromAccount === 'function') {
         await LIBREDA_SHORTCUTS.syncFromAccount();
@@ -1492,12 +1488,11 @@ function renderTabContent(tab) {
       'pointer-lock; publickey-credentials-get; screen-wake-lock');
     iframe.setAttribute('referrerpolicy', 'same-origin');
     iframe.onload = () => {
-      scheduleExtensions(iframe);
+      scheduleAdblock(iframe);
       onFrameLoad(tab.id, iframe);
       attachFrameTracker(tab.id, iframe);
       applyTabMuteToFrame(tab);
       attachLinkPrefetcher(iframe);
-      if (typeof applyUserscriptsToFrame === 'function') applyUserscriptsToFrame(iframe, tab);
       if (tab.id === activeTabId && typeof updateTranslateButtonState === 'function') updateTranslateButtonState();
 
       if (window.DevTools) {
@@ -1727,7 +1722,6 @@ function syncFrameLocation(tabId, iframe, loc) {
       if (document.getElementById('site-panel')?.classList.contains('open')) renderSitePanel();
     }
     addHistoryEntry({ title: tab.title, url: decoded || loc, favicon: tab.favicon || '' });
-    if (typeof applyUserscriptsToFrame === 'function') applyUserscriptsToFrame(iframe, tab);
   } catch(e) {}
 }
 
@@ -1963,12 +1957,11 @@ function navigateTab(tabId, query) {
         'publickey-credentials-get; screen-wake-lock');
       iframe.setAttribute('referrerpolicy', 'same-origin');
       iframe.onload = () => {
-        scheduleExtensions(iframe);
+        scheduleAdblock(iframe);
         onFrameLoad(tabId, iframe);
         attachFrameTracker(tabId, iframe);
         applyTabMuteToFrame(tab);
         attachLinkPrefetcher(iframe);
-        if (typeof applyUserscriptsToFrame === 'function') applyUserscriptsToFrame(iframe, tab);
         if (tabId === activeTabId && typeof updateTranslateButtonState === 'function') updateTranslateButtonState();
         if (window.DevTools) {
           DevTools.watchFrame(tabId, iframe);
@@ -2628,18 +2621,16 @@ function _syncMobileScrim() {
     '#bookmark-panel',
     '#history-panel',
     '#more-options-panel',
-    '#ext-panel',
     '#cookie-panel',
     '#site-panel',
     '#translate-panel',
-    '#userscript-panel',
   ].some(sel => document.querySelector(sel)?.classList.contains('open')) ||
     (document.getElementById('go-account-menu')?.style.display === 'block');
   scrim.classList.toggle('open', anyOpen);
 }
 
 function closeAllPanels() {
-  ['#bookmark-panel', '#history-panel', '#more-options-panel', '#ext-panel', '#cookie-panel', '#site-panel', '#translate-panel', '#userscript-panel'].forEach(sel => {
+  ['#bookmark-panel', '#history-panel', '#more-options-panel', '#cookie-panel', '#site-panel', '#translate-panel'].forEach(sel => {
     document.querySelector(sel)?.classList.remove('open');
   });
   _stopSitePanelPoll();
@@ -2662,8 +2653,6 @@ function openSinglePanel(kind) {
     toggleGoAccountMenu();
   } else if (kind === 'translate') {
     toggleTranslatePanel();
-  } else if (kind === 'userscript') {
-    openUserscriptPanel();
   }
 }
 window.closeAllPanels = closeAllPanels;
@@ -2676,47 +2665,10 @@ function toggleMoreOptions() {
   closeAllPanels();
   if (willOpen) {
     panel.classList.add('open');
-    _syncMobileScrim();
-  }
-}
-
-function toggleExtPanel() {
-  const panel = document.getElementById('ext-panel');
-  if (!panel) return;
-  const willOpen = !panel.classList.contains('open');
-  closeAllPanels();
-  if (willOpen) {
-    panel.classList.add('open');
     if (typeof updateTabSleepUi === 'function') updateTabSleepUi();
-    if (typeof updateUserscriptCountUi === 'function') updateUserscriptCountUi();
-    positionExtPanel();
     _syncMobileScrim();
   }
 }
-function positionExtPanel() {
-  const panel = document.getElementById('ext-panel');
-  const btn = document.getElementById('ext-btn');
-  if (!panel || !btn) return;
-  const r = btn.getBoundingClientRect();
-  const w = panel.offsetWidth || 260;
-  let left = r.left + r.width / 2 - w / 2;
-  left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
-  panel.style.left = left + 'px';
-
-  const h = panel.offsetHeight || 160;
-  if (r.bottom + 4 + h + 8 <= window.innerHeight) {
-    panel.style.top = (r.bottom + 4) + 'px';
-    panel.style.bottom = 'auto';
-  } else {
-    panel.style.top = 'auto';
-    panel.style.bottom = (window.innerHeight - r.top + 4) + 'px';
-  }
-}
-window.addEventListener('resize', () => {
-  const panel = document.getElementById('ext-panel');
-  if (panel && panel.classList.contains('open')) positionExtPanel();
-});
-window.toggleExtPanel = toggleExtPanel;
 function escHtml(s) {
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
@@ -2993,10 +2945,14 @@ document.addEventListener('click', e => {
   }
 });
 
-const ADBLOCK_KEY = 'ext_adblock';
-
+// 広告ブロックは標準機能（常時有効）
 const AD_CSS_SELECTOR = (window.TC_AD_RULES && window.TC_AD_RULES.cssSelector) || 'ins.adsbygoogle';
-function adblockEnabled() { return localStorage.getItem(ADBLOCK_KEY) !== 'false'; }
+function adblockEnabled() { return true; }
+// 削除した旧機能の設定が端末に残っていたら掃除する
+try {
+  localStorage.removeItem('ext_adblock');
+  localStorage.removeItem('libreda_userscripts');
+} catch {}
 
 function _adIsAdUrl(u, cfg) {
   if (!u) return false;
@@ -3286,40 +3242,12 @@ if (navigator.serviceWorker) {
 }
 window.syncAdblockToSW = syncAdblockToSW;
 
-function toggleAdblock() {
-  localStorage.setItem(ADBLOCK_KEY, adblockEnabled() ? 'false' : 'true');
-  syncAdblockToSW();
-  updateAdblockBtn();
-  document.querySelectorAll('iframe.browser-frame').forEach(f => {
-    if (adblockEnabled()) { applyAdblock(f); return; }
-    _adTeardown(f);
-  });
-}
-
-function updateAdblockBtn() {
-  const on = adblockEnabled();
-  const sw = document.getElementById('ext-switch-adblock');
-  if (sw) sw.classList.toggle('on', on);
-  const row = document.getElementById('ext-row-adblock');
-  if (row) row.classList.toggle('ext-off', !on);
-}
-window.toggleAdblock = toggleAdblock;
-updateAdblockBtn();
 syncAdblockToSW();
 
-function applyAllExtensions(frame) {
-
+function scheduleAdblock(frame) {
   applyAdblock(frame);
-  if (typeof applyUserscriptsToFrame === 'function' && frame) {
-    const tid = Number(String(frame.id || '').replace(/^frame-/, ''));
-    const tab = tabs.find(t => t.id === tid) || null;
-    applyUserscriptsToFrame(frame, tab);
-  }
-}
-function scheduleExtensions(frame) {
-  applyAllExtensions(frame);
-  setTimeout(() => applyAllExtensions(frame), 1500);
-  setTimeout(() => applyAllExtensions(frame), 4000);
+  setTimeout(() => applyAdblock(frame), 1500);
+  setTimeout(() => applyAdblock(frame), 4000);
 }
 
 function _activeSiteHost() {
@@ -3489,7 +3417,7 @@ function _renderSiteAdblockCount() {
   }
   if (!isAdblockEnabledForHost(host)) {
     countEl.textContent = 'OFF';
-    subEl.textContent = adblockEnabled() ? 'このサイトで無効' : '全体で無効';
+    subEl.textContent = 'このサイトで無効';
     return;
   }
   const net = activeTab.adblockNetCount || 0;
@@ -4071,54 +3999,6 @@ window.translateCurrentPage = translateCurrentPage;
 window.restoreCurrentPageTranslation = restoreCurrentPageTranslation;
 window.updateTranslateButtonState = updateTranslateButtonState;
 
-const USERSCRIPTS_KEY = 'libreda_userscripts';
-let _usFormType = 'css';
-
-function loadUserscripts() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(USERSCRIPTS_KEY) || '[]');
-    if (Array.isArray(raw)) return raw;
-  } catch {}
-  return [];
-}
-
-function saveUserscripts(list, skipSync) {
-  try { localStorage.setItem(USERSCRIPTS_KEY, JSON.stringify(list)); } catch {}
-  if (!skipSync && typeof TC_ACCOUNT !== 'undefined' && TC_ACCOUNT.currentUser && TC_ACCOUNT.currentUser() && typeof TC_ACCOUNT.saveUserscripts === 'function') {
-    try { TC_ACCOUNT.saveUserscripts(list); } catch {}
-  }
-  updateUserscriptCountUi();
-}
-
-async function _syncUserscripts() {
-  if (typeof TC_ACCOUNT === 'undefined' || !TC_ACCOUNT.currentUser || !TC_ACCOUNT.currentUser() || typeof TC_ACCOUNT.getUserscripts !== 'function') return;
-  try {
-    const remote = await TC_ACCOUNT.getUserscripts();
-    if (Array.isArray(remote)) {
-      saveUserscripts(remote, true);
-      if (document.getElementById('userscript-panel')?.classList.contains('open') && typeof renderUserscriptList === 'function') {
-        renderUserscriptList();
-      }
-      tabs.forEach(t => {
-        if (t.isNew) return;
-        const f = document.getElementById('frame-' + t.id);
-        if (f) applyUserscriptsToFrame(f, t);
-      });
-    } else if (remote === undefined) {
-      const local = loadUserscripts();
-      if (local.length > 0) await TC_ACCOUNT.saveUserscripts(local);
-    }
-  } catch {}
-}
-
-function updateUserscriptCountUi() {
-  const el = document.getElementById('ext-us-count');
-  if (!el) return;
-  const list = loadUserscripts();
-  const activeCount = list.filter(r => r.enabled).length;
-  el.textContent = String(activeCount);
-}
-
 function resolveFrameRealUrl(iframe, tab) {
   if (iframe) {
     try {
@@ -4145,326 +4025,6 @@ function resolveFrameRealUrl(iframe, tab) {
   }
   return '';
 }
-
-function getCurrentTabHostname() {
-  const tab = tabs.find(t => t.id === activeTabId);
-  if (!tab || tab.isNew) return '';
-  const iframe = getActiveProxiedIframe();
-  const raw = resolveFrameRealUrl(iframe, tab);
-  try { return new URL(raw).hostname.toLowerCase(); } catch { return ''; }
-}
-
-function normalizeUserscriptHostPattern(part) {
-  let d = String(part || '').trim().toLowerCase();
-  if (!d) return '';
-  if (d === '*') return '*';
-  if (/^https?:\/\//i.test(d)) {
-    try { d = new URL(d).hostname.toLowerCase(); } catch {}
-  } else {
-    d = d.split(/[/?#]/)[0].replace(/:\d+$/, '');
-  }
-  return d.replace(/^\*\./, '').replace(/^www\./, '');
-}
-
-function matchUserscriptHost(pattern, hostname) {
-  const p = String(pattern || '*').trim().toLowerCase();
-  if (!p || p === '*') return true;
-  if (!hostname) return false;
-  const h = hostname.toLowerCase().replace(/^www\./, '');
-  return p.split(',').some(part => {
-    const d = normalizeUserscriptHostPattern(part);
-    if (!d) return false;
-    if (d === '*') return true;
-    return h === d || h.endsWith('.' + d);
-  });
-}
-
-function runUserscriptJs(win, doc, rule) {
-  const code = String(rule.code || '');
-  try {
-    const fn = new Function('window', 'document', 'self', 'globalThis', 'with (window) {\n' + code + '\n}');
-    fn.call(win, win, doc, win, win);
-    return;
-  } catch (e) {
-    if (!(e instanceof SyntaxError)) {
-      console.warn('[Libreda CustomJS]', rule.name, e);
-      if (typeof addLog === 'function') addLog(`CustomJS エラー (${rule.name}): ${e.message || e}`, 'err');
-      return;
-    }
-  }
-  try {
-    const fn2 = new Function('window', 'document', 'self', 'globalThis', code);
-    fn2.call(win, win, doc, win, win);
-  } catch (e2) {
-    console.warn('[Libreda CustomJS]', rule.name, e2);
-    if (typeof addLog === 'function') addLog(`CustomJS エラー (${rule.name}): ${e2.message || e2}`, 'err');
-  }
-}
-
-function applyUserscriptsToFrame(iframe, tab) {
-  if (!iframe) return;
-  let doc, win;
-  try {
-    doc = iframe.contentDocument;
-    win = iframe.contentWindow;
-  } catch { return; }
-  if (!doc || !doc.documentElement) return;
-  try {
-    if (win && win.location && win.location.href === 'about:blank') return;
-  } catch {}
-
-  const rawUrl = resolveFrameRealUrl(iframe, tab);
-  let hostname = '';
-  try { hostname = new URL(rawUrl).hostname.toLowerCase(); } catch {}
-
-  const list = loadUserscripts();
-  const activeCssIds = new Set();
-  const activeJsIds = new Set();
-  const styleRoot = doc.head || doc.documentElement;
-  if (!(doc.__libredaUsRan instanceof Map)) doc.__libredaUsRan = new Map();
-
-  list.forEach(rule => {
-    if (!rule || !rule.enabled || !rule.code) return;
-    if (!matchUserscriptHost(rule.host, hostname)) return;
-    if (rule.type === 'css') {
-      activeCssIds.add(rule.id);
-      let style = null;
-      doc.querySelectorAll('style[data-libreda-us]').forEach(el => {
-        if (el.getAttribute('data-libreda-us') === rule.id) style = el;
-      });
-      if (!style) {
-        style = doc.createElement('style');
-        style.setAttribute('data-libreda-us', rule.id);
-        styleRoot.appendChild(style);
-      } else if (style.parentNode !== styleRoot) {
-        styleRoot.appendChild(style);
-      }
-      if (style.textContent !== rule.code) style.textContent = rule.code;
-    } else if (rule.type === 'js' && win) {
-      activeJsIds.add(rule.id);
-      if (doc.__libredaUsRan.get(rule.id) === rule.code) return;
-      doc.__libredaUsRan.set(rule.id, rule.code);
-      runUserscriptJs(win, doc, rule);
-    }
-  });
-
-  doc.querySelectorAll('style[data-libreda-us]').forEach(el => {
-    const id = el.getAttribute('data-libreda-us');
-    if (!activeCssIds.has(id)) el.remove();
-  });
-  for (const id of Array.from(doc.__libredaUsRan.keys())) {
-    if (!activeJsIds.has(id)) doc.__libredaUsRan.delete(id);
-  }
-}
-
-function applyUserscriptsToAllTabs() {
-  tabs.forEach(tab => {
-    if (!tab || tab.isNew || tab.sleeping) return;
-    const iframe = document.getElementById('frame-' + tab.id);
-    if (iframe) applyUserscriptsToFrame(iframe, tab);
-  });
-}
-
-function applyUserscriptsToActiveTab() {
-  applyUserscriptsToAllTabs();
-}
-
-function setUserscriptFormType(type) {
-  _usFormType = type === 'js' ? 'js' : 'css';
-  const seg = document.getElementById('us-type-seg');
-  if (seg) {
-    seg.querySelectorAll('button[data-type]').forEach(b => {
-      b.classList.toggle('active', b.dataset.type === _usFormType);
-    });
-  }
-}
-
-function resetUserscriptForm(prefillHost) {
-  const idEl = document.getElementById('us-edit-id');
-  const nameEl = document.getElementById('us-name');
-  const hostEl = document.getElementById('us-host');
-  const codeEl = document.getElementById('us-code');
-  const cancelBtn = document.getElementById('us-cancel-btn');
-  const saveBtn = document.getElementById('us-save-btn');
-  if (idEl) idEl.value = '';
-  if (nameEl) nameEl.value = '';
-  if (hostEl) hostEl.value = prefillHost !== undefined ? prefillHost : (getCurrentTabHostname() || '*');
-  if (codeEl) codeEl.value = '';
-  if (cancelBtn) cancelBtn.style.display = 'none';
-  if (saveBtn) saveBtn.textContent = '保存して適用';
-  setUserscriptFormType('css');
-}
-
-function renderUserscriptList() {
-  const container = document.getElementById('us-list');
-  if (!container) return;
-  const list = loadUserscripts();
-  if (!list.length) {
-    container.innerHTML = '<div class="us-empty">ルールはまだありません。上のプリセットまたは下のフォームから追加できます。</div>';
-    return;
-  }
-  container.innerHTML = list.map(r => `
-    <div class="us-item" data-us-id="${escHtml(r.id)}">
-      <div class="us-item-meta">
-        <div class="us-item-name">${escHtml(r.name)}</div>
-        <div class="us-item-sub">
-          <span class="us-type-pill">${r.type === 'js' ? 'JS' : 'CSS'}</span>
-          <span>${escHtml(r.host || '*')}</span>
-        </div>
-      </div>
-      <span class="ext-switch ${r.enabled ? 'on' : ''}" role="switch" aria-checked="${r.enabled ? 'true' : 'false'}"
-            onclick="event.stopPropagation();toggleUserscriptRule('${escHtml(r.id)}')" title="${r.enabled ? '無効化' : '有効化'}"></span>
-      <button type="button" class="us-item-btn" onclick="event.stopPropagation();editUserscriptRule('${escHtml(r.id)}')" title="編集" aria-label="編集">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-      </button>
-      <button type="button" class="us-item-btn danger" onclick="event.stopPropagation();deleteUserscriptRule('${escHtml(r.id)}')" title="削除" aria-label="削除">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
-      </button>
-    </div>
-  `).join('');
-}
-
-function openUserscriptPanel(prefillCurrentHost) {
-  const panel = document.getElementById('userscript-panel');
-  if (!panel) return;
-  closeAllPanels();
-  resetUserscriptForm(prefillCurrentHost ? (getCurrentTabHostname() || '*') : (getCurrentTabHostname() || '*'));
-  renderUserscriptList();
-  panel.classList.add('open');
-  positionPanelNearBtn(panel, document.getElementById('ext-btn') || document.getElementById('more-options-btn'), 360);
-  _syncMobileScrim();
-}
-
-function saveUserscriptFromForm(e) {
-  if (e) e.preventDefault();
-  const idEl = document.getElementById('us-edit-id');
-  const name = String(document.getElementById('us-name')?.value || '').trim();
-  const host = String(document.getElementById('us-host')?.value || '*').trim() || '*';
-  const code = String(document.getElementById('us-code')?.value || '').trim();
-  if (!name || !code) return;
-
-  const list = loadUserscripts();
-  const editId = idEl && idEl.value;
-  if (editId) {
-    const idx = list.findIndex(r => r.id === editId);
-    if (idx >= 0) {
-      list[idx] = { ...list[idx], name, host, type: _usFormType, code };
-    }
-  } else {
-    list.push({
-      id: 'us-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
-      name,
-      host,
-      type: _usFormType,
-      code,
-      enabled: true,
-    });
-  }
-  saveUserscripts(list);
-  renderUserscriptList();
-  resetUserscriptForm();
-  applyUserscriptsToActiveTab();
-  if (typeof showToast === 'function') showToast('カスタムルールを保存して適用しました');
-}
-
-function toggleUserscriptRule(id) {
-  const list = loadUserscripts();
-  const item = list.find(r => r.id === id);
-  if (!item) return;
-  item.enabled = !item.enabled;
-  saveUserscripts(list);
-  renderUserscriptList();
-  applyUserscriptsToActiveTab();
-}
-
-function editUserscriptRule(id) {
-  const list = loadUserscripts();
-  const item = list.find(r => r.id === id);
-  if (!item) return;
-  document.getElementById('us-edit-id').value = item.id;
-  document.getElementById('us-name').value = item.name;
-  document.getElementById('us-host').value = item.host || '*';
-  document.getElementById('us-code').value = item.code || '';
-  setUserscriptFormType(item.type);
-  const cancelBtn = document.getElementById('us-cancel-btn');
-  const saveBtn = document.getElementById('us-save-btn');
-  if (cancelBtn) cancelBtn.style.display = '';
-  if (saveBtn) saveBtn.textContent = '更新して適用';
-}
-
-function deleteUserscriptRule(id) {
-  const list = loadUserscripts().filter(r => r.id !== id);
-  saveUserscripts(list);
-  renderUserscriptList();
-  applyUserscriptsToActiveTab();
-}
-
-const USERSCRIPT_PRESETS = {
-  unlock_copy: {
-    name: 'コピー禁止解除',
-    host: '*',
-    type: 'js',
-    code:
-      '(function(){' +
-      'var evs=["contextmenu","copy","cut","selectstart","dragstart"];' +
-      'var clear=function(el){if(!el)return;evs.forEach(function(ev){try{el["on"+ev]=null;}catch(e){}});};' +
-      'clear(window);clear(document);clear(document.body);' +
-      'document.querySelectorAll("[oncontextmenu],[oncopy],[oncut],[onselectstart],[ondragstart]").forEach(clear);' +
-      'if(!window.__libredaUnlockCopy){' +
-      'window.__libredaUnlockCopy=true;' +
-      'evs.forEach(function(ev){' +
-      'window.addEventListener(ev,function(e){e.stopPropagation();},true);' +
-      'document.addEventListener(ev,function(e){e.stopPropagation();},true);' +
-      '});' +
-      'window.addEventListener("keydown",function(e){' +
-      'if((e.ctrlKey||e.metaKey)&&/^[cax]$/i.test(e.key||""))e.stopPropagation();' +
-      '},true);' +
-      '}' +
-      'if(!document.querySelector("style[data-libreda-unlock-copy]")){' +
-      'var s=document.createElement("style");' +
-      's.setAttribute("data-libreda-unlock-copy","1");' +
-      's.textContent="*,*::before,*::after{user-select:text!important;-webkit-user-select:text!important;-moz-user-select:text!important;-ms-user-select:text!important;-webkit-touch-callout:default!important;}";' +
-      '(document.head||document.documentElement).appendChild(s);' +
-      '}' +
-      '})();',
-  },
-};
-
-function addUserscriptPreset(key) {
-  const preset = USERSCRIPT_PRESETS[key];
-  if (!preset) return;
-  const host = preset.host === '__CURRENT__' ? (getCurrentTabHostname() || '*') : preset.host;
-  const list = loadUserscripts();
-  const existing = list.find(r => r && r.name === preset.name && (r.host || '*') === host && r.type === preset.type);
-  if (existing) {
-    existing.code = preset.code;
-    existing.enabled = true;
-  } else {
-    list.push({
-      id: 'us-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
-      name: preset.name,
-      host,
-      type: preset.type,
-      code: preset.code,
-      enabled: true,
-    });
-  }
-  saveUserscripts(list);
-  renderUserscriptList();
-  applyUserscriptsToActiveTab();
-  if (typeof showToast === 'function') showToast(`「${preset.name}」を追加して適用しました`);
-}
-
-window.openUserscriptPanel = openUserscriptPanel;
-window.saveUserscriptFromForm = saveUserscriptFromForm;
-window.setUserscriptFormType = setUserscriptFormType;
-window.resetUserscriptForm = resetUserscriptForm;
-window.toggleUserscriptRule = toggleUserscriptRule;
-window.editUserscriptRule = editUserscriptRule;
-window.deleteUserscriptRule = deleteUserscriptRule;
-window.addUserscriptPreset = addUserscriptPreset;
-window.applyUserscriptsToFrame = applyUserscriptsToFrame;
-window.updateUserscriptCountUi = updateUserscriptCountUi;
 
 (function initSiteNotificationBridge() {
   function focusTabByUrl(url) {

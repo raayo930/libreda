@@ -725,7 +725,7 @@ nav {
       <div class="setting-card">
         <div class="setting-info">
           <div class="setting-label">JSON バックアップを書き出し</div>
-          <div class="setting-desc">ブックマーク・履歴・タブ・ワークスペース・タブグループ・ショートカット・カスタム CSS/JS・サイト別ズーム・設定を 1 つの JSON ファイルに保存します。</div>
+          <div class="setting-desc">ブックマーク・履歴・タブ・ワークスペース・タブグループ・ショートカット・サイト別ズーム・設定を 1 つの JSON ファイルに保存します。</div>
         </div>
         <div class="setting-control">
           <button type="button" class="save-btn" onclick="exportBackupJson()">エクスポート</button>
@@ -1110,9 +1110,9 @@ window.addEventListener('DOMContentLoaded', () => {
     if (!el) return;
     var user = (typeof TC_ACCOUNT !== 'undefined' && TC_ACCOUNT.currentAccount) ? TC_ACCOUNT.currentAccount() : null;
     if (user && user.username) {
-      el.textContent = user.username + ' としてログイン中：ブックマーク・履歴・タブ・ワークスペース・ショートカット・カスタム CSS/JS・サイト別ズーム・Cookie が自動同期されます。';
+      el.textContent = user.username + ' としてログイン中：ブックマーク・履歴・タブ・ワークスペース・ショートカット・サイト別ズーム・Cookie が自動同期されます。';
     } else {
-      el.textContent = 'ゲストモード（この端末のみ保存）。ホーム画面からログインすると、ブックマーク・ワークスペース・ショートカット・カスタム CSS/JS・サイト別ズームなどが端末間で自動同期されます。';
+      el.textContent = 'ゲストモード（この端末のみ保存）。ホーム画面からログインすると、ブックマーク・ワークスペース・ショートカット・サイト別ズームなどが端末間で自動同期されます。';
     }
   };
 
@@ -1148,7 +1148,7 @@ window.addEventListener('DOMContentLoaded', () => {
       }
       var text = await file.text();
       var parsed = JSON.parse(text);
-      if (!confirm('バックアップファイルからデータを復元しますか？\n現在のショートカット・カスタム CSS/JS・ワークスペース・ブックマーク・サイト別ズーム等が上書きされます。')) return;
+      if (!confirm('バックアップファイルからデータを復元しますか？\n現在のショートカット・ワークスペース・ブックマーク・サイト別ズーム等が上書きされます。')) return;
       var summary = await TC_ACCOUNT.importBackup(parsed);
       var se = document.getElementById('searchengine');
       if (se) se.value = TC_ACCOUNT.getEngine() || localStorage.getItem('searchengine') || 'duckduckgo';
@@ -1163,7 +1163,7 @@ window.addEventListener('DOMContentLoaded', () => {
         updateThemePreview(t);
       }
       await ckRender();
-      showToast('復元しました（BM:' + summary.bookmarks + ' / SC:' + summary.shortcuts + ' / CSS・JS:' + summary.userscripts + ' / WS:' + summary.workspaces + '）');
+      showToast('復元しました（BM:' + summary.bookmarks + ' / SC:' + summary.shortcuts + ' / WS:' + summary.workspaces + '）');
     } catch (e) {
       alert('復元に失敗しました: ' + (e && e.message ? e.message : 'JSON形式が不正です'));
     } finally {

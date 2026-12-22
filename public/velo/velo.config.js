@@ -835,7 +835,7 @@
                                     if (hostWin && hostWin.TC_AD_RULES && typeof hostWin.TC_AD_RULES.urlBlocked === 'function') {
                                         const enabled = typeof hostWin.adblockEnabled === 'function'
                                             ? hostWin.adblockEnabled()
-                                            : (!hostWin.localStorage || hostWin.localStorage.getItem('ext_adblock') !== 'false');
+                                            : true;
                                         if (enabled) {
                                             const resolved = __uv.sourceUrl(url);
                                             if (hostWin.TC_AD_RULES.urlBlocked(resolved)) return null;

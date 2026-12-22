@@ -416,27 +416,6 @@ const TC_ACCOUNT = (() => {
     return out;
   }
 
-  function _cleanUserscripts(list) {
-    if (!Array.isArray(list)) return [];
-    const out = [];
-    for (let i = 0; i < list.length && out.length < 100; i++) {
-      const r = list[i];
-      if (!r || typeof r !== 'object') continue;
-      const type = r.type === 'js' ? 'js' : 'css';
-      const code = typeof r.code === 'string' ? r.code.slice(0, 50000) : '';
-      if (!code.trim()) continue;
-      out.push({
-        id: String(r.id || ('us_' + Date.now() + '_' + i)).slice(0, 64),
-        name: String(r.name || (type === 'css' ? 'カスタムCSS' : 'カスタムJS')).trim().slice(0, 80),
-        type,
-        host: String(r.host || '*').trim().slice(0, 200) || '*',
-        code,
-        enabled: r.enabled !== false,
-      });
-    }
-    return out;
-  }
-
   function _cleanTabGroups(list) {
     if (!Array.isArray(list)) return [];
     const allowedColors = ['#8ab4f8', '#81c995', '#fdd663', '#f28b82', '#c58af9', '#9aa0a6'];
@@ -516,8 +495,6 @@ const TC_ACCOUNT = (() => {
     saveBg:          (v) => v ? localStorage.setItem('tc_bg', v) : localStorage.removeItem('tc_bg'),
     getShortcuts:    () => { try { const r = localStorage.getItem('libreda_shortcuts'); return r == null ? null : JSON.parse(r); } catch { return null; } },
     saveShortcuts:   (v) => { if (v === null) localStorage.removeItem('libreda_shortcuts'); else localStorage.setItem('libreda_shortcuts', JSON.stringify(v)); },
-    getUserscripts:  () => { try { const r = JSON.parse(localStorage.getItem('libreda_userscripts') || '[]'); return Array.isArray(r) ? r : []; } catch { return []; } },
-    saveUserscripts: (v) => localStorage.setItem('libreda_userscripts', JSON.stringify(v)),
     getWorkspaces:   () => {
       let tabGroups = [], chromeGroups = [], activeGroupId = 'default';
       try { const r = JSON.parse(localStorage.getItem('libreda_tab_groups') || 'null'); if (Array.isArray(r)) tabGroups = r; } catch {}
@@ -726,17 +703,6 @@ const TC_ACCOUNT = (() => {
       await _mutate(_current.username, d => { d.shortcuts = clean; });
     },
 
-    async getUserscripts() {
-      if (!_current) return GUEST.getUserscripts();
-      const d = await _getData(_current.username);
-      return Array.isArray(d.userscripts) ? d.userscripts : undefined;
-    },
-    async saveUserscripts(list) {
-      const clean = _cleanUserscripts(list);
-      if (!_current) { GUEST.saveUserscripts(clean); return; }
-      await _mutate(_current.username, d => { d.userscripts = clean; });
-    },
-
     async getWorkspaces() {
       if (!_current) return GUEST.getWorkspaces();
       const d = await _getData(_current.username);
@@ -775,7 +741,6 @@ const TC_ACCOUNT = (() => {
       const d = _current ? await _getData(_current.username) : null;
       const wsGuest = GUEST.getWorkspaces();
       const shortcuts = (d && (d.shortcuts === null || Array.isArray(d.shortcuts))) ? d.shortcuts : GUEST.getShortcuts();
-      const userscripts = (d && Array.isArray(d.userscripts)) ? d.userscripts : GUEST.getUserscripts();
       const tabGroups = (d && Array.isArray(d.tabGroups) && d.tabGroups.length) ? d.tabGroups : wsGuest.tabGroups;
       const activeGroupId = (d && typeof d.activeGroupId === 'string') ? d.activeGroupId : wsGuest.activeGroupId;
       const chromeGroups = (d && Array.isArray(d.chromeGroups)) ? d.chromeGroups : wsGuest.chromeGroups;
@@ -808,11 +773,9 @@ const TC_ACCOUNT = (() => {
           activeGroupId,
           chromeGroups: _cleanChromeGroups(chromeGroups),
           shortcuts: shortcuts === null ? null : _cleanShortcuts(shortcuts),
-          userscripts: _cleanUserscripts(userscripts),
           siteZoom: _cleanSiteZoom(siteZoom),
           searchEngine,
           cookiePolicy: TC_COOKIES.getPolicy(),
-          adblockEnabled: localStorage.getItem('ext_adblock') !== 'false',
           adblockDisabledHosts,
           siteUaModes,
           theme: localStorage.getItem('go_theme') || 'dark',
@@ -858,7 +821,6 @@ const TC_ACCOUNT = (() => {
       const cleanChromeGroups = Array.isArray(src.chromeGroups) ? _cleanChromeGroups(src.chromeGroups) : null;
       const cleanActiveGroupId = typeof src.activeGroupId === 'string' ? src.activeGroupId.slice(0, 64) : null;
       const cleanShortcuts = ('shortcuts' in src) ? (src.shortcuts === null ? null : _cleanShortcuts(src.shortcuts)) : undefined;
-      const cleanUserscripts = Array.isArray(src.userscripts) ? _cleanUserscripts(src.userscripts) : null;
       const cleanSiteZoom = (src.siteZoom && typeof src.siteZoom === 'object' && !Array.isArray(src.siteZoom)) ? _cleanSiteZoom(src.siteZoom) : null;
       const validEngines = ['duckduckgo', 'google', 'bing'];
       const cleanEngine = validEngines.includes(src.searchEngine) ? src.searchEngine : null;
@@ -881,11 +843,9 @@ const TC_ACCOUNT = (() => {
           GUEST.saveWorkspaces({ chromeGroups: cleanChromeGroups });
         }
         if (cleanShortcuts !== undefined) GUEST.saveShortcuts(cleanShortcuts);
-        if (cleanUserscripts) GUEST.saveUserscripts(cleanUserscripts);
         if (cleanSiteZoom) GUEST.saveSiteZoom(cleanSiteZoom);
         if (cleanEngine) GUEST.saveEngine(cleanEngine);
         if (src.cookiePolicy && typeof src.cookiePolicy === 'object') TC_COOKIES.applyRemotePolicy(src.cookiePolicy);
-        if (typeof src.adblockEnabled === 'boolean') localStorage.setItem('ext_adblock', src.adblockEnabled ? 'true' : 'false');
         if (Array.isArray(src.adblockDisabledHosts)) {
           const hosts = src.adblockDisabledHosts.map(h => String(h || '').trim().toLowerCase().replace(/^www\./, '')).filter(Boolean).slice(0, 500);
           localStorage.setItem('tc_adblock_disabled_hosts', JSON.stringify(hosts));
@@ -919,7 +879,6 @@ const TC_ACCOUNT = (() => {
           }
           if (cleanChromeGroups) d.chromeGroups = cleanChromeGroups;
           if (cleanShortcuts !== undefined) d.shortcuts = cleanShortcuts;
-          if (cleanUserscripts) d.userscripts = cleanUserscripts;
           if (cleanSiteZoom) d.siteZoom = cleanSiteZoom;
           if (cleanEngine) { d.searchEngine = cleanEngine; _current.engine = cleanEngine; }
           if (src.cookiePolicy && typeof src.cookiePolicy === 'object') d.cookiePolicy = TC_COOKIES.getPolicy();
@@ -931,7 +890,6 @@ const TC_ACCOUNT = (() => {
         history: cleanHistory ? cleanHistory.length : 0,
         tabs: cleanTabs ? cleanTabs.length : 0,
         shortcuts: Array.isArray(cleanShortcuts) ? cleanShortcuts.length : 0,
-        userscripts: cleanUserscripts ? cleanUserscripts.length : 0,
         workspaces: cleanTabGroups ? cleanTabGroups.length : 0,
         chromeGroups: cleanChromeGroups ? cleanChromeGroups.length : 0,
         siteZoom: cleanSiteZoom ? Object.keys(cleanSiteZoom).length : 0,

@@ -28,7 +28,9 @@ var CSS_LIST = [
   '[class*="post-ad"]', '[class*="article-ad"]', '[class*="entry-ad"]', '[class*="single-ad"]',
   '[id*="ad-wrap"]', '[id*="ad-area"]', '[id*="ad-box"]',
 
-  '[id^="prm_ad_"]', '[id^="gladIL_"]', 'a.pr_url',
+  '[id^="prm_ad_"]', '[class*="prm_ad_"]', '[id*="prmtag" i]', '[class*="prmtag" i]',
+  '[id*="prm-ad" i]', '[class*="prm-ad" i]',
+  '[id^="gladIL_"]', 'a.pr_url',
   '[id^="vx_area_"]', '[id^="vx_load_"]', '[id^="vx_close_"]', '[class^="vx_ad_"]', '[class*=" vx_ad_"]',
   '[class*="exo-native"]', '[class*="exo_wrapper"]', '[class*="eas6a97888e"]',
   '[class*="tj-ad"]', '[id*="tj-ad"]', '[class*="trafficjunky"]', '[id*="trafficjunky"]',
@@ -43,7 +45,21 @@ var CSS_LIST = [
   '[class*="ad_banner"]', '[id*="ad_banner"]', '[class*="ad_box"]', '[id*="ad_box"]',
   '[class*="ad_wrap"]', '[id*="ad_wrap"]', '[class*="ad_area"]', '[id*="ad_area"]',
   '[class*="ad_slot"]', '[id*="ad_slot"]', '[class*="ad_space"]', '[id*="ad_space"]',
-  'ins[data-zoneid]', 'iframe[data-zoneid]', '[data-ad-zone]', '[data-adzone]', '[data-spot-id]'
+  'ins[data-zoneid]', 'iframe[data-zoneid]', '[data-ad-zone]', '[data-adzone]', '[data-spot-id]',
+
+  '[data-clocid]', '[class*="clocid" i]', '[id*="clocid" i]',
+  '[class*="clickadu" i]', '[id*="clickadu" i]',
+  '[class*="video-slider" i]', '[id*="video-slider" i]',
+  '[class*="vslider" i]', '[id*="vslider" i]',
+  '[class*="rewarded-ad" i]', '[id*="rewarded-ad" i]',
+  '[class*="video-ad" i]', '[id*="video-ad" i]', '[class*="video_ad" i]', '[id*="video_ad" i]',
+  '[class*="adblock-notice" i]', '[id*="adblock-notice" i]',
+  '[class*="adblock-message" i]', '[id*="adblock-message" i]',
+  '[class*="adblock-overlay" i]', '[id*="adblock-overlay" i]',
+  '[class*="adblock-modal" i]', '[id*="adblock-modal" i]',
+  '[class*="adblocker" i]:not(body):not(html)', '[id*="adblocker" i]:not(body):not(html)',
+  '[class*="ad-block" i]:not(body):not(html)', '[id*="ad-block" i]:not(body):not(html)',
+  '[class*="anti-ad" i]', '[id*="anti-ad" i]', '[class*="antiad" i]', '[id*="antiad" i]'
 ];
 
   var DOMAINS = [
@@ -69,7 +85,10 @@ var CSS_LIST = [
     'ad-stir.com', 'fam-ad.com', 'fam-8.net', 'i-mobile.co.jp', 'im-apps.net', 'nend.net',
     'maist.jp', 'adsta.jp', 'adlantis.jp', 'genieessp.jp', 'genieesspv.jp', 'fluct.jp',
     'adingo.jp', 'socdm.com', 'medibaad.com', 'gmossp-sp.jp', 'taxel.jp', 'popin.cc',
-    'logly.co.jp', 'uzou.jp', 'admatrix.jp', 'dtiserv2.com'
+    'logly.co.jp', 'uzou.jp', 'admatrix.jp', 'dtiserv2.com',
+
+    'letterrecoveryunplanted', 'promo-sp.com', 'prmtag', 'clickadu', 'clickadulla',
+    'profitableratecpm', 'displaycontentnetwork', 'adsterra.org'
   ];
 
   var HOST_PATTERNS = [
@@ -130,7 +149,12 @@ var CSS_LIST = [
     'go.xhamsterlive.com', 'creative.xhamsterlive.com', 'xh.partners', 'rdrfw.com',
     'glimmersmugglingsullen.com', 'chaseherbalpasty.com', 'darnobedienceupscale.com',
     'baggycurrent.com', 'reservedghettocrimpycrimpy.com', 'portalfluently.com',
-    'zoologyfibre.com', 'pulorahivotuto.com', 'mulewosizeseha.com'
+    'zoologyfibre.com', 'pulorahivotuto.com', 'mulewosizeseha.com',
+
+    'promo-sp.com', 'letterrecoveryunplanted.com', 'clickadu.com', 'clickadu.net',
+    'clickadulla.com', 'profitableratecpm.com', 'displaycontentnetwork.com',
+    'adsterra.org', 'exoclick.biz', 'exoclick.net', 'popads.one', 'adultforce.com',
+    'prmtag.com', 'prmcdn.com'
   ];
 
   function hostBlocked(host) {
@@ -159,10 +183,40 @@ var CSS_LIST = [
     return false;
   }
 
+  // 広告ローダー（inline / 外部JS）の特徴を判定する
+  function scriptIsAd(text, attrs) {
+    var t = String(text || '');
+    var a = String(attrs || '');
+    if (/\bdata-clocid\b/i.test(a)) return true;
+    if (!t) return false;
+    if (t.length > 600000) t = t.slice(0, 600000);
+
+    // PRM / promo-sp の難読化ローダー・タグ
+    if (/prm_ad_\d|prmtag\s*\.|promo-sp\.com|ssp\.promo-sp/i.test(t)) return true;
+    if (/document\.currentScript/i.test(t) && /atob\s*\(/i.test(t) &&
+        /charCodeAt\s*\([^)]*%/i.test(t) && /document\.write\s*\(/i.test(t)) return true;
+
+    // Clickadu (onclick / popunder) ローダー
+    if (/(?:^|[^\w])_cl_ab\b|onclick_static|jserror\?type=onclick|\bclocid\b/i.test(t)) return true;
+    if (/WebAssembly/.test(t) && /atob\s*\(/i.test(t) &&
+        /createElement\s*\(\s*["']script["']\s*\)/i.test(t) &&
+        /["'][A-Za-z0-9+/=]{400,}["']/.test(t)) return true;
+
+    return false;
+  }
+
+  // 「1日間広告が表示されなくなります」等の報酬型広告・アンチアドブロック表示
+  var AD_NOTICE_RE = /(1日間[^。\n]{0,24}広告[^。\n]{0,24}(?:表示されなくな|非表示)|広告が表示されなくなります|広告を非表示に(?:する|して)|広告ブロッカーを(?:検出|無効)|広告ブロックを(?:検出|解除)|adblock(?:er)?\s*(?:detected|disable)|disable\s+(?:your\s+)?adblock)/i;
+  function textIsAdNotice(text) {
+    return AD_NOTICE_RE.test(String(text || ''));
+  }
+
   root.TC_AD_RULES = {
     cssSelector: CSS_LIST.join(','),
     domains: DOMAINS,
     hostBlocked: hostBlocked,
-    urlBlocked: urlBlocked
+    urlBlocked: urlBlocked,
+    scriptIsAd: scriptIsAd,
+    textIsAdNotice: textIsAdNotice
   };
 })(typeof self !== 'undefined' ? self : this);

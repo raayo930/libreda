@@ -344,20 +344,49 @@ function _setFaviconCache(host, entry) {
   _faviconCache.set(host, entry);
 }
 
-async function _fetchImageCandidate(url) {
-  const r = await fetch(url, {
-    redirect: "follow",
-    headers: {
-      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-      "Accept": "image/avif,image/webp,image/png,image/svg+xml,image/x-icon,image/*;q=0.8,*/*;q=0.5",
-    },
-    signal: AbortSignal.timeout(5000),
+// 転送は自動で追わず、行き先を毎回検査する (SSRF 対策)
+// IP 直指定は isBlockedLiteral、ホスト名は接続時の safeCachedDnsLookup で弾く
+const FAVICON_MAX_REDIRECTS = 4;
+
+function _getChecked(url, signal) {
+  return new Promise((resolveRes, rejectRes) => {
+    const isHttps = url.protocol === "https:";
+    const req = (isHttps ? httpsRequest : httpRequest)(url, {
+      agent: isHttps ? upstreamHttpsAgent : upstreamHttpAgent,
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "Accept": "image/avif,image/webp,image/png,image/svg+xml,image/x-icon,image/*;q=0.8,*/*;q=0.5",
+      },
+      signal,
+    }, resolveRes);
+    req.on("error", rejectRes);
+    req.end();
   });
-  if (!r.ok) return null;
-  const ct = String(r.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-  const ab = await r.arrayBuffer();
-  if (ab.byteLength < 64 || ab.byteLength > FAVICON_MAX_BYTES) return null;
-  const buf = Buffer.from(ab);
+}
+
+async function _fetchImageCandidate(url) {
+  const signal = AbortSignal.timeout(5000);
+  let cur = new URL(url);
+  let r;
+  for (let hop = 0; ; hop++) {
+    if ((cur.protocol !== "http:" && cur.protocol !== "https:") || isBlockedLiteral(cur.hostname)) return null;
+    r = await _getChecked(cur, signal);
+    if (![301, 302, 303, 307, 308].includes(r.statusCode) || !r.headers.location) break;
+    r.destroy();
+    if (hop >= FAVICON_MAX_REDIRECTS) return null;
+    cur = new URL(r.headers.location, cur);
+  }
+  if (r.statusCode < 200 || r.statusCode >= 300) { r.destroy(); return null; }
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of r) {
+    size += chunk.length;
+    if (size > FAVICON_MAX_BYTES) { r.destroy(); return null; }
+    chunks.push(chunk);
+  }
+  if (size < 64) return null;
+  const ct = String(r.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+  const buf = Buffer.concat(chunks, size);
   if (ct.startsWith("image/")) {
     return { contentType: ct, body: buf };
   }

@@ -631,6 +631,10 @@ button, a, .shortcut, .engine-option, .acct-dd-item {
     </div>
   </div>
   <div id="dd-logged-out">
+    <div class="acct-dd-item" onclick="openBgModal(); closeAccountDropdown()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+      背景画像を変更
+    </div>
     <div class="acct-dd-item" onclick="openAccountModal()">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
       ログイン / アカウント作成
@@ -1178,16 +1182,49 @@ function selectBgPreset(value, el) {
   document.querySelectorAll('.bg-option').forEach(o => o.classList.remove('selected'));
   el.classList.add('selected');
 }
-function onBgUpload(event) {
-  const file = event.target.files[0];
+const BG_MAX_BYTES = 750 * 1024;
+
+// 上限を超える画像は、収まるまで縮小して JPEG にする
+async function shrinkImage(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    let scale = Math.min(1, 2560 / Math.max(img.naturalWidth, img.naturalHeight));
+    for (let i = 0; i < 12; i++, scale *= 0.8) {
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.85));
+      if (blob && blob.size <= BG_MAX_BYTES) return blob;
+    }
+    throw new Error('画像を縮小できませんでした');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function onBgUpload(event) {
+  let file = event.target.files[0];
+  event.target.value = '';
   if (!file) return;
   if (!/^image\/(?:png|jpeg|webp|gif)$/i.test(file.type)) {
     alert('PNG / JPEG / WebP / GIF のみ選択できます');
     return;
   }
-  if (file.size > 750 * 1024) {
-    alert('背景画像は 750KB 以下にしてください');
-    return;
+  if (file.size > BG_MAX_BYTES) {
+    if (/gif$/i.test(file.type)) {
+      alert('GIF は 750KB 以下にしてください');
+      return;
+    }
+    try {
+      file = await shrinkImage(file);
+    } catch {
+      alert('画像を読み込めませんでした。別の画像を選んでください');
+      return;
+    }
   }
   const reader = new FileReader();
   reader.onload = e => {
@@ -1213,7 +1250,12 @@ function onBgUpload(event) {
 }
 async function applyBg() {
   if (_pendingBg === undefined) { closeBgModal(); return; }
-  await TC_ACCOUNT.saveBg(_pendingBg);
+  try {
+    await TC_ACCOUNT.saveBg(_pendingBg);
+  } catch (e) {
+    alert('背景画像を保存できませんでした: ' + (e.message || e));
+    return;
+  }
   applyBgFromAccount();
   closeBgModal();
 }

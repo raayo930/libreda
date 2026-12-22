@@ -442,9 +442,9 @@ footer {
   inset: 0;
   z-index: 9000;
   background: var(--bg);
-  display: none;
+  visibility: hidden;
 }
-#browser-overlay.open { display: block; }
+#browser-overlay.open { visibility: visible; }
 #browser-frame {
   width: 100%;
   height: 100%;
@@ -842,7 +842,7 @@ applyEngine(current, false);
 
 function applyEngine(e, save=true) {
   current = e;
-  if (save) TC_ACCOUNT.saveEngine(e);
+  if (save) { TC_ACCOUNT.saveEngine(e); refreshPreload(); }
   document.getElementById('engineIcon').innerHTML = ENGINES[e].icon;
   document.getElementById('searchInput').placeholder = ENGINES[e].ph;
   document.querySelectorAll('.engine-option').forEach(el => el.classList.remove('selected'));
@@ -889,13 +889,52 @@ function navigate(url) {
   }
 }
 
+// ブラウザ画面を裏で先読みして、タブの復元を済ませておく
+const BROWSER_SRC = '/pages/browser.html';
+const PRELOAD_MAX_AGE = 5 * 60 * 1000;
+let _preloadedAt = 0;
+let _preloadTimer = null;
+
+// src の書き換えは「戻る」の履歴が増えるので、replace を使う
+function loadBrowserFrame(frame, url) {
+  frame.contentWindow.location.replace(url);
+}
+function preloadBrowser() {
+  const overlay = document.getElementById('browser-overlay');
+  const frame   = document.getElementById('browser-frame');
+  if (!overlay || !frame || overlay.getAttribute('data-open') === '1') return;
+  frame.dataset.preload = '1';
+  _preloadedAt = Date.now();
+  loadBrowserFrame(frame, BROWSER_SRC);
+}
+function schedulePreload(delay) {
+  clearTimeout(_preloadTimer);
+  _preloadTimer = setTimeout(preloadBrowser, delay);
+}
+// ログイン状態やタブなどが変わったら、古い先読みを捨てて読み直す
+function refreshPreload() {
+  const overlay = document.getElementById('browser-overlay');
+  if (overlay && overlay.getAttribute('data-open') === '1') return;
+  _preloadedAt = 0;
+  schedulePreload(500);
+}
+window.addEventListener('storage', (ev) => {
+  if (['tc_tabs', 'tc_active_user', 'searchengine'].includes(ev.key)) refreshPreload();
+});
+
 function openBrowser(src) {
   const overlay = document.getElementById('browser-overlay');
   const frame   = document.getElementById('browser-frame');
   if (!overlay || !frame) { location.href = src; return; }
 
   if (overlay.getAttribute('data-open') !== '1') {
-    frame.src = src || '/pages/browser.html';
+    const url = src || BROWSER_SRC;
+    const usePreload = url === BROWSER_SRC && _preloadedAt > 0 && Date.now() - _preloadedAt < PRELOAD_MAX_AGE;
+    clearTimeout(_preloadTimer);
+    _preloadedAt = 0;
+    frame.dataset.preload = '0';
+    if (usePreload) frame.contentWindow.dispatchEvent(new frame.contentWindow.Event('tc:activate'));
+    else loadBrowserFrame(frame, url);
     overlay.setAttribute('data-open','1');
     overlay.classList.add('open');
     document.body.classList.add('browser-open');
@@ -911,7 +950,9 @@ function closeBrowser() {
   overlay.setAttribute('data-open','0');
   document.body.classList.remove('browser-open');
 
-  if (frame) frame.src = 'about:blank';
+  if (frame) loadBrowserFrame(frame, 'about:blank');
+  // 閉じる直前の保存が終わるのを待ってから、次の分を先読みする
+  schedulePreload(1500);
 }
 
 window.addEventListener('message', (ev) => {
@@ -1018,6 +1059,7 @@ async function doLogin() {
   if (!u || !p) { err.textContent = 'ユーザー名とパスワードを入力してください'; return; }
   try {
     await TC_ACCOUNT.login(u, p);
+    refreshPreload();
     document.getElementById('login-password').value = '';
     document.getElementById('account-modal').classList.remove('open');
     renderAccountNav();
@@ -1041,6 +1083,7 @@ async function doRegister() {
   if (p !== p2)     { err.textContent = 'パスワードが一致しません'; return; }
   try {
     await TC_ACCOUNT.createAccount(u, p, icon);
+    refreshPreload();
     document.getElementById('reg-password').value = '';
     document.getElementById('reg-password2').value = '';
     document.getElementById('account-modal').classList.remove('open');
@@ -1055,6 +1098,7 @@ async function doRegister() {
 
 async function doLogout() {
   await TC_ACCOUNT.logout();
+  refreshPreload();
   closeAccountDropdown();
   renderAccountNav();
   applyBgFromAccount();
@@ -1125,6 +1169,7 @@ async function confirmDeleteAccount() {
   if (pass === null) return;
   try {
     await TC_ACCOUNT.deleteAccount(user.username, pass);
+    refreshPreload();
     document.getElementById('acct-settings-modal').classList.remove('open');
     renderAccountNav();
     applyBgFromAccount();
@@ -1406,6 +1451,7 @@ function saveShortcutModal(e) {
   LIBREDA_SHORTCUTS.save(list);
   renderHomeShortcuts();
   closeShortcutModal();
+  refreshPreload();
 }
 
 function deleteShortcutModal() {
@@ -1414,6 +1460,7 @@ function deleteShortcutModal() {
   LIBREDA_SHORTCUTS.save(list);
   renderHomeShortcuts();
   closeShortcutModal();
+  refreshPreload();
 }
 
 function resetShortcutsModal() {
@@ -1421,6 +1468,7 @@ function resetShortcutsModal() {
   LIBREDA_SHORTCUTS.reset();
   renderHomeShortcuts();
   closeShortcutModal();
+  refreshPreload();
 }
 
 window.addEventListener('storage', (ev) => {
@@ -1448,6 +1496,7 @@ window.addEventListener('tc:datasync', async () => {
     await LIBREDA_SHORTCUTS.syncFromAccount();
     renderHomeShortcuts();
   }
+  schedulePreload(0);
 })();
 </script>
 

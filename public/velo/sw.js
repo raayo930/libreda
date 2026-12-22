@@ -1351,6 +1351,47 @@ async function conditionalAssetCheck(remote, etag, lastMod) {
   }
 }
 
+// 新しいタブ（ブラウザ本体のタブ）で開いたページでは browser.js が動かないので、
+// 履歴に残す分をここで控えておき、Libreda 側で取り込む。
+const TC_HIST_QUEUE = 'tc-hist-queue';
+const TC_HTML_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+
+function tcHtmlTitle(html) {
+  const m = /<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(html);
+  if (!m) return '';
+  return m[1].replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (all, e) => {
+    if (e[0] !== '#') return TC_HTML_ENTITIES[e.toLowerCase()] || all;
+    const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+    return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : all;
+  }).replace(/\s+/g, ' ').trim().slice(0, 300);
+}
+
+function tcIsHistoryPage(res) {
+  if (!res || !res.ok || res.headers.has('x-tc-adblock')) return false;
+  if (/^\s*attachment\b/i.test(res.headers.get('content-disposition') || '')) return false;
+  return /text\/html|application\/xhtml/i.test(res.headers.get('content-type') || '');
+}
+
+async function tcQueueHistory(url, res) {
+  const time = Date.now();
+  try {
+    let title = '';
+    try { title = tcHtmlTitle(await res.text()); } catch (e) {}
+    const favicon = 'https://www.google.com/s2/favicons?domain=' + new URL(url).hostname + '&sz=32';
+    const cache = await caches.open(TC_HIST_QUEUE);
+    await cache.put(
+      self.location.origin + '/__tc_hist/' + time + '-' + Math.random().toString(36).slice(2),
+      new Response(JSON.stringify({ title: title || url, url, favicon, time })),
+    );
+    const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of list) {
+      if (c.url.indexOf(self.location.origin + '/pages/') === 0 || c.url.indexOf(self.location.origin + '/worksheets/') === 0) {
+        c.postMessage({ type: 'tc-history-queued' });
+      }
+    }
+  } catch (e) {}
+}
+
 async function handleRequest(event) {
   if (event.request.method === 'OPTIONS' && xr.route(event)) {
     return new Response(null, {
@@ -1507,7 +1548,13 @@ async function handleRequest(event) {
       { prefix: __uv$config.prefix, decodeUrl: __uv$config.decodeUrl }
     );
     if (ytDiag) { try { res = ytDiag(res) || res; } catch (e) {} }
-    return sanitizeFinalResponse(res, dest);
+    const finalRes = sanitizeFinalResponse(res, dest);
+    // destination が document なのは、Libreda の枠(iframe)ではなく新しいタブで直接開いた場合
+    if (event.request.mode === 'navigate' && dest === 'document' &&
+        /^https?:\/\//i.test(remote) && tcIsHistoryPage(finalRes)) {
+      event.waitUntil(tcQueueHistory(remote.split('#')[0], finalRes.clone()));
+    }
+    return finalRes;
   }
 
   const rescued = tryRescueUnrewrittenRequest(event);

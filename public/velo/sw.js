@@ -998,6 +998,28 @@ xr.on('response', (event) => {
 
     const ctResp = String(resCtx.getHeader('content-type') || '').toLowerCase();
     const isRewrittenText = /^(text\/|application\/(javascript|x-javascript|ecmascript|xhtml))/.test(ctResp);
+    try {
+      if ((dest === 'script' || dest === 'worker' || dest === 'sharedworker') &&
+          typeof resCtx.body === 'string' && resCtx.body.length > 200 &&
+          self.TC_AD_RULES && typeof self.TC_AD_RULES.scriptIsAd === 'function') {
+        const abOn = !self.TCAdblock || typeof self.TCAdblock.isEnabledSync !== 'function' || self.TCAdblock.isEnabledSync();
+        const srcUrl = (req && req.url) || '';
+        let pageTarget = '';
+        try {
+          const ref = (req && req.referrer) || '';
+          const pfx = self.location.origin + __uv$config.prefix;
+          if (ref.indexOf(pfx) === 0) pageTarget = __uv$config.decodeUrl(ref.slice(pfx.length).split('#')[0]);
+        } catch (e) {}
+        const hostOff = self.TCAdblock && typeof self.TCAdblock.isHostDisabledSync === 'function' &&
+          ((srcUrl && self.TCAdblock.isHostDisabledSync(srcUrl)) ||
+           (pageTarget && self.TCAdblock.isHostDisabledSync(pageTarget)));
+        if (abOn && !hostOff && self.TC_AD_RULES.scriptIsAd(resCtx.body, '')) {
+          resCtx.body = '/* blocked by Libreda */';
+          delete resCtx.headers['content-length'];
+          resCtx.headers['content-type'] = 'application/javascript; charset=utf-8';
+        }
+      }
+    } catch (e) {}
     delete resCtx.headers['content-encoding'];
     if (resCtx.status !== 206 && isRewrittenText) {
       delete resCtx.headers['content-length'];

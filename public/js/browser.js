@@ -1026,6 +1026,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     }
 
     renderBookmarkBtn();
+    drainExternalHistory(); // Libreda を閉じている間に開いた分
     document.addEventListener('click', e => {
 
       let changed = false;
@@ -2313,8 +2314,45 @@ function addHistoryEntry({ title, url, favicon }) {
   saveHistory(hist);
 }
 
+// 新しいタブで開いたページ（Service Worker が控えた分）を履歴に取り込む
+const EXT_HISTORY_CACHE = 'tc-hist-queue';
+let _extHistoryJob = Promise.resolve();
+function drainExternalHistory() {
+  _extHistoryJob = _extHistoryJob.then(_drainExternalHistory).catch(() => {});
+  return _extHistoryJob;
+}
+async function _drainExternalHistory() {
+  if (!window.caches) return;
+  const cache = await caches.open(EXT_HISTORY_CACHE);
+  const keys = await cache.keys();
+  if (!keys.length) return;
+
+  // 保存済みの履歴を読み込んでから追加する（読み込み前に保存すると上書きで消える）
+  await _syncHistory();
+  if (typeof TC_ACCOUNT !== 'undefined' && !Array.isArray(window._histCache)) return;
+
+  const added = [];
+  for (const key of keys) {
+    const res = await cache.match(key);
+    if (!res || !(await cache.delete(key))) continue; // 別の画面が取り込み済み
+    try { added.push(await res.json()); } catch {}
+  }
+  if (!added.length) return;
+
+  const hist = added.concat(getHistory())
+    .filter(h => h && h.url)
+    .sort((a, b) => b.time - a.time)
+    .filter((h, i, list) => !(i > 0 && list[i - 1].url === h.url && list[i - 1].time - h.time < 5000));
+  saveHistory(hist.slice(0, HISTORY_MAX));
+  if (document.getElementById('history-panel')?.classList.contains('open')) renderHistoryList();
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) drainExternalHistory();
+});
+
 function clearHistory() {
   if (!confirm('すべての履歴を削除しますか？')) return;
+  if (window.caches) caches.delete(EXT_HISTORY_CACHE).catch(() => {});
   window._histCache = [];
   if (typeof TC_ACCOUNT !== 'undefined') {
     TC_ACCOUNT.saveHistory([]);
@@ -3243,6 +3281,10 @@ if (navigator.serviceWorker) {
   navigator.serviceWorker.addEventListener('message', (e) => {
     const d = e.data;
     if (!d) return;
+    if (d.type === 'tc-history-queued') {
+      drainExternalHistory();
+      return;
+    }
     if (d.type === 'velo-adblock-hit') {
       const hitHost = _normSiteHost(d.pageHost || '');
       let updatedActive = false;

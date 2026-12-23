@@ -476,3 +476,63 @@
     getStats: getStats,
   };
 })();
+
+// 書き換え済み JS の再利用。UV の JS 書き換えは 1MB で数百ms〜1秒かかり、その間 SW 全体が止まる。
+// 中身・URL・SW ビルドがすべて同じなら前回の結果を返す。
+(function () {
+  var NAME = 'libreda-velo-rewrite-v1';
+  var MIN_LEN = 20000;
+  var MAX_LEN = 8 * 1024 * 1024;
+  var MAX_ENTRIES = 150;
+  var puts = 0;
+
+  async function lookup(src, context) {
+    var bytes = new TextEncoder().encode(String(self.__tcSwBuild || '') + '\n' + context + '\n' + src);
+    var digest = new Uint8Array(await crypto.subtle.digest('SHA-1', bytes));
+    var hex = '';
+    for (var i = 0; i < digest.length; i++) hex += digest[i].toString(16).padStart(2, '0');
+    var key = self.location.origin + '/__tc_rw/' + hex;
+    var hit = await (await caches.open(NAME)).match(key);
+    return { src: src, key: key, out: hit ? await hit.text() : null };
+  }
+
+  async function save(key, out) {
+    try {
+      var c = await caches.open(NAME);
+      await c.put(key, new Response(out));
+      if (++puts % 20 === 0) {
+        var keys = await c.keys();
+        for (var i = 0; i < keys.length - MAX_ENTRIES; i++) await c.delete(keys[i]);
+      }
+    } catch (e) {}
+  }
+
+  function attach(resCtx) {
+    var uv = resCtx.ultraviolet;
+    var raw = resCtx.raw;
+    if (!uv || !uv.js || !raw || typeof raw.text !== 'function') return;
+    if (/\b(no-store|private)\b/i.test(String(resCtx.getHeader('cache-control') || ''))) return;
+
+    var origRewrite = uv.js.rewrite;
+    var origText = raw.text.bind(raw);
+    var job = null;
+
+    raw.text = async function () {
+      var src = await origText();
+      if (src.length >= MIN_LEN && src.length <= MAX_LEN) {
+        try { job = await lookup(src, String(uv.meta.url) + '\n' + String(uv.meta.base)); } catch (e) {}
+      }
+      return src;
+    };
+    // uv.sw.js は js.rewrite(await raw.text()) の順で呼ぶので、差し替えは text() より前に行う
+    uv.js.rewrite = function (src, data) {
+      if (!job || src !== job.src) return origRewrite.call(this, src, data);
+      if (job.out !== null) return job.out;
+      var out = origRewrite.call(this, src, data);
+      save(job.key, out);
+      return out;
+    };
+  }
+
+  self.TCRewriteCache = { attach: attach };
+})();

@@ -1026,7 +1026,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     }
 
     renderBookmarkBtn();
-    drainExternalHistory(); // Libreda を閉じている間に開いた分
+    drainExternalHistory();
     document.addEventListener('click', e => {
 
       let changed = false;
@@ -1034,6 +1034,7 @@ window.addEventListener('DOMContentLoaded', async () => {
         ['#bookmark-panel', 'bookmark'],
         ['#history-panel', 'history'],
         ['#more-options-panel', 'more'],
+        ['#ext-panel', 'ext'],
         ['#cookie-panel', 'cookie'],
         ['#site-panel', 'site'],
         ['#translate-panel', 'translate'],
@@ -2672,6 +2673,7 @@ function _syncMobileScrim() {
     '#bookmark-panel',
     '#history-panel',
     '#more-options-panel',
+    '#ext-panel',
     '#cookie-panel',
     '#site-panel',
     '#translate-panel',
@@ -2681,7 +2683,7 @@ function _syncMobileScrim() {
 }
 
 function closeAllPanels() {
-  ['#bookmark-panel', '#history-panel', '#more-options-panel', '#cookie-panel', '#site-panel', '#translate-panel'].forEach(sel => {
+  ['#bookmark-panel', '#history-panel', '#more-options-panel', '#ext-panel', '#cookie-panel', '#site-panel', '#translate-panel'].forEach(sel => {
     document.querySelector(sel)?.classList.remove('open');
   });
   _stopSitePanelPoll();
@@ -2708,6 +2710,23 @@ function openSinglePanel(kind) {
 }
 window.closeAllPanels = closeAllPanels;
 window.openSinglePanel = openSinglePanel;
+
+function toggleExtPanel() {
+  const panel = document.getElementById('ext-panel');
+  if (!panel) return;
+  const willOpen = !panel.classList.contains('open');
+  closeAllPanels();
+  if (willOpen) {
+    panel.classList.add('open');
+    positionPanelNearBtn(panel, document.getElementById('ext-btn'), 260);
+    _syncMobileScrim();
+  }
+}
+window.addEventListener('resize', () => {
+  const panel = document.getElementById('ext-panel');
+  if (panel && panel.classList.contains('open')) positionPanelNearBtn(panel, document.getElementById('ext-btn'), 260);
+});
+window.toggleExtPanel = toggleExtPanel;
 
 function toggleMoreOptions() {
   const panel = document.getElementById('more-options-panel');
@@ -2996,7 +3015,6 @@ document.addEventListener('click', e => {
   }
 });
 
-// 広告ブロックは標準機能（常時有効）
 const AD_CSS_SELECTOR = (window.TC_AD_RULES && window.TC_AD_RULES.cssSelector) || 'ins.adsbygoogle';
 function adblockEnabled() { return true; }
 // 削除した旧機能の設定が端末に残っていたら掃除する
@@ -3512,7 +3530,7 @@ async function _renderSiteVeloStatus() {
   dot.classList.remove('is-mux', 'is-bare', 'is-warn', 'is-off');
   if (!st || !st.swActive) {
     dot.classList.add('is-off');
-    label.textContent = 'Velo 未起動';
+    label.textContent = 'Velo V1 未起動';
     pill.textContent = '未接続';
     if (cacheVal) cacheVal.textContent = '-';
     if (cacheSub) cacheSub.textContent = 'SW 未登録';
@@ -3521,19 +3539,19 @@ async function _renderSiteVeloStatus() {
   const tr = st.transport || {};
   if (tr.muxState === 'open') {
     dot.classList.add('is-mux');
-    label.textContent = 'Velo 接続中';
+    label.textContent = 'Velo V1 接続中';
     pill.textContent = 'Mux WS';
   } else if (tr.muxState === 'connecting') {
     dot.classList.add('is-warn');
-    label.textContent = 'Velo 接続準備中';
+    label.textContent = 'Velo V1 接続準備中';
     pill.textContent = 'Mux 待機';
   } else if ((tr.bareRequests || 0) > 0 || tr.lastTransport === 'bare') {
     dot.classList.add('is-bare');
-    label.textContent = 'Velo 接続中';
+    label.textContent = 'Velo V1 接続中';
     pill.textContent = 'Bare HTTP';
   } else {
     dot.classList.add('is-bare');
-    label.textContent = 'Velo 待機中';
+    label.textContent = 'Velo V1 待機中';
     pill.textContent = 'SW 有効';
   }
 
@@ -3937,28 +3955,55 @@ function onTranslateLangChange(lang) {
 }
 
 const TRANSLATE_SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'INPUT', 'CODE', 'PRE', 'SVG', 'MATH', 'OPTION']);
+const TRANSLATE_MAX_NODES = 3000;
+
+function isTranslatableTextNode(node) {
+  // Shadow DOM 直下の文字には parentElement が無いので、ホスト要素を親として扱う
+  const parent = node.parentElement || node.parentNode?.host;
+  if (!parent || TRANSLATE_SKIP_TAGS.has(parent.tagName)) return false;
+  // html / body に付いたページ全体の翻訳拒否は、翻訳ボタンを押した以上は無視する
+  const noTr = parent.closest('[translate="no"], .notranslate');
+  if (noTr && noTr !== noTr.ownerDocument.documentElement && noTr !== noTr.ownerDocument.body) return false;
+  const trimmed = (node.nodeValue || '').trim();
+  if (trimmed.length < 2) return false;
+  return !/^[\d\s.,:;!?/\\|@#$%^&*()_+\-=[\]{}<>~`"'・…]+$/.test(trimmed);
+}
+
+// 0: 画面内 / 1: 画面外 / 2: 非表示
+function translateNodeRank(node) {
+  const el = node.parentElement || node.parentNode.host;
+  const r = el.getBoundingClientRect();
+  if (!r.width && !r.height) return 2;
+  const h = el.ownerDocument.defaultView?.innerHeight || 0;
+  return r.bottom > 0 && r.top < h ? 0 : 1;
+}
+
 function collectTranslatableNodes(doc) {
-  const nodes = [];
-  if (!doc || !doc.body) return nodes;
-  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT, {
-    acceptNode(node) {
-      const parent = node.parentElement;
-      if (!parent) return NodeFilter.FILTER_REJECT;
-      if (TRANSLATE_SKIP_TAGS.has(parent.tagName)) return NodeFilter.FILTER_REJECT;
-      if (parent.closest && parent.closest('[translate="no"], .notranslate')) return NodeFilter.FILTER_REJECT;
-      const txt = node.nodeValue || '';
-      const trimmed = txt.trim();
-      if (trimmed.length < 2) return NodeFilter.FILTER_SKIP;
-      if (/^[\d\s.,:;!?/\\|@#$%^&*()_+\-=[\]{}<>~`"'・…]+$/.test(trimmed)) return NodeFilter.FILTER_SKIP;
-      return NodeFilter.FILTER_ACCEPT;
+  const found = [];
+  // Shadow DOM とページ内の枠は TreeWalker が素通りするので、たどり直す
+  const walk = (root) => {
+    if (!root) return;
+    if (root.shadowRoot) walk(root.shadowRoot);
+    const walker = (root.ownerDocument || root).createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = walker.nextNode())) {
+      if (n.nodeType === Node.TEXT_NODE) {
+        if (isTranslatableTextNode(n)) found.push(n);
+        continue;
+      }
+      if (n.shadowRoot) walk(n.shadowRoot);
+      if (n.tagName === 'IFRAME' || n.tagName === 'FRAME') {
+        try { walk(n.contentDocument?.body); } catch {}
+      }
     }
-  });
-  let n;
-  while ((n = walker.nextNode())) {
-    nodes.push(n);
-    if (nodes.length >= 600) break;
-  }
-  return nodes;
+  };
+  walk(doc?.body);
+  // 見えている文字から先に翻訳する(隠れたメニューで上限を使い切らないように)
+  return found
+    .map(node => [translateNodeRank(node), node])
+    .sort((x, y) => x[0] - y[0])
+    .slice(0, TRANSLATE_MAX_NODES)
+    .map(x => x[1]);
 }
 
 async function translateCurrentPage() {
@@ -4005,7 +4050,7 @@ async function translateCurrentPage() {
   for (const node of nodes) {
     const raw = node.nodeValue || '';
     const trimmed = raw.trim();
-    if (cur.length >= 25 || (cur.length > 0 && curLen + trimmed.length > 3200)) {
+    if (cur.length >= 60 || (cur.length > 0 && curLen + trimmed.length > 5000)) {
       batches.push(cur);
       cur = [];
       curLen = 0;
@@ -4041,15 +4086,19 @@ async function translateCurrentPage() {
       doneCount += batch.length;
     }
     iframe.__libredaTranslatedLang = target;
-    if (statusEl) statusEl.textContent = `翻訳完了（${doneCount}箇所 → ${target}）`;
   } catch (e) {
     failed = true;
-    if (statusEl) statusEl.textContent = '翻訳に失敗しました（接続を確認してください）';
+    console.warn('translate failed:', e);
+    // 途中まで訳せた分は「原文に戻す」で戻せるようにする
+    iframe.__libredaTranslatedLang = origMap.size ? target : null;
   } finally {
     _translateInFlight = false;
     if (runBtn) runBtn.disabled = false;
     updateTranslateButtonState();
-    if (!failed && statusEl) statusEl.textContent = `翻訳完了（${doneCount}箇所 → ${target}）`;
+    // updateTranslateButtonState が表示を書き換えるので、結果はその後に出す
+    if (statusEl) statusEl.textContent = failed
+      ? `翻訳に失敗しました（${doneCount}/${nodes.length}箇所で停止）`
+      : `翻訳完了（${doneCount}箇所 → ${target}）`;
   }
 }
 

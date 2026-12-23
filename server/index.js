@@ -16,6 +16,7 @@ import { writeFile, mkdir, readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, resolve, dirname } from "node:path";
+import { pipeline, Readable } from "node:stream";
 import { attachAuthRoutes, getSessionUser, clientIp } from "./auth.js";
 import { mintYoutubePoToken } from "./yt-pot.js";
 
@@ -137,6 +138,9 @@ const h2UpstreamAgent = new UndiciAgent({
   connections: 128,
   pipelining: 1,
   maxHeaderSize: MAX_UPSTREAM_HEADER_SIZE,
+  // 一時停止したストリームは1本あたり最大256KBを溜める。Node の接続あたり上限(10MB)を超えると
+  // 同じ接続の全ストリームが止まるので、32本を超えたら別の接続に分ける
+  h2Options: { maxConcurrentStreams: 32 },
   connect: {
     lookup: safeCachedDnsLookup,
     keepAlive: true,
@@ -443,23 +447,97 @@ app.get("/api/favicon", async (req, res) => {
 });
 
 const TRANSLATE_LANG_RE = /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/;
-async function translateViaGtx(q, target, source = "auto") {
-  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(source)}&tl=${encodeURIComponent(target)}&dt=t`;
-  const body = new URLSearchParams({ q }).toString();
-  const r = await fetch(url, {
+
+// 2026年9月ごろから Google は client=gtx を 429 で拒否することがある。
+// どれも非公式の口なので、上から順に試して、通った口を次回の最初に使う。
+const TRANSLATE_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const TRANSLATE_ENDPOINTS = [
+  { name: "googleapis/t", url: "https://translate.googleapis.com/translate_a/t?client=dict-chrome-ex", run: translateViaBatch },
+  { name: "clients5/t", url: "https://clients5.google.com/translate_a/t?client=dict-chrome-ex", run: translateViaBatch },
+  { name: "googleapis/single", url: "https://translate.googleapis.com/translate_a/single?client=at&dt=t", run: translateViaSingle },
+];
+let _translateEndpoint = 0;
+
+const TRANSLATE_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0" };
+function escapeTranslateInput(s) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+function unescapeTranslateOutput(s) {
+  return s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (all, e) => {
+    if (e[0] !== "#") return TRANSLATE_ENTITIES[e.toLowerCase()];
+    const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+    return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : all;
+  });
+}
+
+async function postTranslate(url, texts, target, source) {
+  const r = await fetch(`${url}&sl=${encodeURIComponent(source)}&tl=${encodeURIComponent(target)}`, {
     method: "POST",
     headers: {
       "Content-Type": "application/x-www-form-urlencoded; charset=utf-8",
-      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+      "User-Agent": TRANSLATE_UA,
     },
-    body,
-    signal: AbortSignal.timeout(12000),
+    body: new URLSearchParams(texts.map((t) => ["q", t])).toString(),
+    signal: AbortSignal.timeout(8000),
   });
-  if (!r.ok) throw new Error(`translate status ${r.status}`);
-  const data = await r.json();
+  if (!r.ok) throw new Error(`status ${r.status}`);
+  return r.json();
+}
+
+// q を複数並べて送れる口。訳文は送った順の配列で返るので、区切り文字が要らない。
+async function translateViaBatch(url, texts, target, source) {
+  let data = await postTranslate(url, texts.map(escapeTranslateInput), target, source);
+  // 1件だけのとき ["訳文","en"] と平らに返る場合にも対応する
+  if (source === "auto" && texts.length === 1 && data?.length === 2 && typeof data[0] === "string") data = [data];
+  if (!Array.isArray(data) || data.length !== texts.length) throw new Error("unexpected response");
+  const items = data.map((item) => (Array.isArray(item) ? item : [item, ""]));
+  if (items.some(([t]) => typeof t !== "string")) throw new Error("unexpected response");
+  return {
+    translations: items.map(([t]) => unescapeTranslateOutput(t)),
+    langs: items.map(([, lang]) => (typeof lang === "string" ? lang : "")),
+  };
+}
+
+// 予備の口。1本の文字列しか送れないので改行で区切る(項目内の改行は空白にする)。
+async function translateViaSingle(url, texts, target, source) {
+  const joined = texts.map((t) => t.replace(/\s*[\r\n]+\s*/g, " ")).join("\n");
+  const data = await postTranslate(url, [joined], target, source);
   const text = Array.isArray(data?.[0]) ? data[0].map((seg) => (Array.isArray(seg) ? String(seg[0] || "") : "")).join("") : "";
-  const detected = typeof data?.[2] === "string" ? data[2] : "";
-  return { text, detected };
+  const parts = text.split("\n");
+  if (!text || parts.length !== texts.length) throw new Error("line count mismatch");
+  const lang = typeof data?.[2] === "string" ? data[2] : "";
+  return { translations: parts.map((p) => p.trim()), langs: texts.map(() => lang) };
+}
+
+async function translateTexts(texts, target, source) {
+  // 空白だけの項目は送らない。前後の空白は訳文に付け直す
+  const parts = texts.map((t) => {
+    const core = t.trim();
+    const start = core ? t.indexOf(core) : t.length;
+    return { lead: t.slice(0, start), core, trail: t.slice(start + core.length) };
+  });
+  const send = parts.filter((p) => p.core).map((p) => p.core);
+  if (!send.length) return { translations: texts, detected: "" };
+
+  const errors = [];
+  for (let n = 0; n < TRANSLATE_ENDPOINTS.length; n++) {
+    const i = (_translateEndpoint + n) % TRANSLATE_ENDPOINTS.length;
+    const ep = TRANSLATE_ENDPOINTS[i];
+    try {
+      const out = await ep.run(ep.url, send, target, source);
+      _translateEndpoint = i;
+      let k = 0;
+      const translations = parts.map((p) => (p.core ? p.lead + out.translations[k++] + p.trail : p.lead));
+      // 検出言語は、いちばん多くの文字を占めたものにする
+      const score = new Map();
+      out.langs.forEach((lang, j) => { if (lang) score.set(lang, (score.get(lang) || 0) + send[j].length); });
+      const top = [...score].sort((a, b) => b[1] - a[1])[0];
+      return { translations, detected: top ? top[0] : (source === "auto" ? "" : source) };
+    } catch (e) {
+      errors.push(`${ep.name}: ${e?.message || e}`);
+    }
+  }
+  throw new Error(errors.join(" / "));
 }
 
 app.post("/api/translate", async (req, res) => {
@@ -482,32 +560,7 @@ app.post("/api/translate", async (req, res) => {
       return res.status(400).json({ error: "payload too large" });
     }
 
-    const SEP = "\n§§§\n";
-    let translations = null;
-    let detected = "";
-
-    if (texts.length === 1) {
-      const single = await translateViaGtx(texts[0], target, source);
-      translations = [single.text];
-      detected = single.detected;
-    } else {
-      const batch = await translateViaGtx(texts.join(SEP), target, source);
-      detected = batch.detected;
-      const parts = batch.text.split(/\s*§§§\s*/);
-      if (parts.length === texts.length) {
-        translations = parts;
-      } else {
-
-        translations = new Array(texts.length);
-        for (let i = 0; i < texts.length; i += 5) {
-          const slice = texts.slice(i, i + 5);
-          const results = await Promise.all(
-            slice.map((item) => translateViaGtx(item, target, source).then((r) => r.text).catch(() => item))
-          );
-          for (let j = 0; j < results.length; j++) translations[i + j] = results[j];
-        }
-      }
-    }
+    const { translations, detected } = await translateTexts(texts, target, source);
 
     res.setHeader("Cache-Control", "no-store");
     return res.json({ translations, detected, target });
@@ -545,7 +598,7 @@ async function getPatchedBundle() {
     '||a.type==="ImportDefaultSpecifier"||a.type==="ImportNamespaceSpecifier"||a.type==="ArrayPattern"' +
     '||a.type==="ClassDeclaration"';
   if (!src.includes(needle)) {
-    console.warn("[xr1] UV bundle patch target not found (UV updated?). Serving unpatched bundle.");
+    console.warn("[xr1] Velo V1 bundle patch target not found (base package updated?). Serving unpatched bundle.");
     patchedBundleCache = src;
   } else {
     patchedBundleCache = src.split(needle).join(repl);
@@ -603,21 +656,21 @@ async function getPatchedHandler() {
   const wpmNeedle = 'a.workers.on("postMessage",t=>{let r=t.data.origin;t.data.origin="*",t.data.message={__data:t.data.message,__origin:e.meta.url.origin,__to:r}})';
   const wpmRepl = 'a.workers.on("postMessage",t=>{if(t.that&&(t.that.__xr1IsBlobWorker||t.that.__xr1IsModuleWorker))return;let r=t.data.origin;t.data.origin="*",t.data.message={__data:t.data.message,__origin:e.meta.url.origin,__to:r}})';
   if (src.includes(wkNeedle)) src = src.split(wkNeedle).join(wkRepl);
-  else console.warn("[xr1] UV handler worker patch target not found");
+  else console.warn("[xr1] Velo V1 handler worker patch target not found");
   if (src.includes(wpmNeedle)) src = src.split(wpmNeedle).join(wpmRepl);
-  else console.warn("[xr1] UV handler worker postMessage patch target not found");
+  else console.warn("[xr1] Velo V1 handler worker postMessage patch target not found");
   if (src.includes(initNeedle)) src = src.split(initNeedle).join(initRepl);
-  else console.warn("[xr1] UV handler init patch target not found");
+  else console.warn("[xr1] Velo V1 handler init patch target not found");
   if (src.includes(pNeedle)) src = src.split(pNeedle).join(pRepl);
-  else console.warn("[xr1] UV handler parent patch target not found");
+  else console.warn("[xr1] Velo V1 handler parent patch target not found");
   if (src.includes(tNeedle)) src = src.split(tNeedle).join(tRepl);
-  else console.warn("[xr1] UV handler top patch target not found");
+  else console.warn("[xr1] Velo V1 handler top patch target not found");
   if (src.includes(oNeedle)) src = src.split(oNeedle).join(oRepl);
-  else console.warn("[xr1] UV handler origin patch target not found");
+  else console.warn("[xr1] Velo V1 handler origin patch target not found");
   if (src.includes(cNeedle)) src = src.split(cNeedle).join(cRepl);
-  else console.warn("[xr1] UV handler call$ patch target not found");
+  else console.warn("[xr1] Velo V1 handler call$ patch target not found");
   if (src.includes(pmNeedle)) src = src.split(pmNeedle).join(pmRepl);
-  else console.warn("[xr1] UV handler postMessage patch target not found");
+  else console.warn("[xr1] Velo V1 handler postMessage patch target not found");
   patchedHandlerCache = src;
   return patchedHandlerCache;
 }
@@ -787,7 +840,7 @@ app.use(["/velo-service/", "/xr1-service/"], async (req, res, next) => {
         if (upRes.headers[h] !== undefined) res.setHeader(h, upRes.headers[h]);
       }
       res.setHeader("Cache-Control", "no-store");
-      upRes.pipe(res);
+      pipeline(upRes, res, () => {});
     });
     activeUpReq = upReq;
     upReq.on("timeout", () => {
@@ -1150,7 +1203,8 @@ function _prewarmSingleAsset(assetUrl) {
     headers: {
       "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
       "accept": "*/*",
-      "accept-encoding": "gzip, deflate, br",
+      // br は付けない。mux 側は br を素通しできず、展開して無圧縮で送ることになる
+      "accept-encoding": "gzip, deflate",
     },
     dispatcher: h2UpstreamAgent,
     maxRedirections: 0,
@@ -1524,6 +1578,36 @@ const MUX_TYPE_END = 4;
 const MUX_TYPE_ERR = 5;
 const MUX_TYPE_CANCEL = 6;
 
+// 流量制御(いずれも /velo-mux の1接続あたり)
+const MUX_MAX_STREAMS = 64; // 超えた分は ERR を返す(クライアントは /bare/v3/ に切り替える)
+const MUX_HIGH_WATER = 1024 * 1024; // 送信待ちがこれを超えたら上流を読まない
+const MUX_STALL_TIMEOUT_MS = 60_000; // この間まったく送信が進まなければ切断し、上流接続を解放する
+const MUX_CACHE_CHUNK = 64 * 1024;
+
+async function _muxWaitWritable(ws, signal) {
+  let last = ws.bufferedAmount;
+  let progressAt = Date.now();
+  let delay = 5;
+  for (;;) {
+    if (signal.aborted || ws.readyState !== 1) throw new Error("mux stream closed");
+    const pending = ws.bufferedAmount;
+    if (pending <= MUX_HIGH_WATER) return;
+    if (pending < last) {
+      progressAt = Date.now();
+    } else if (Date.now() - progressAt > MUX_STALL_TIMEOUT_MS) {
+      ws.terminate();
+      throw new Error("mux client stalled");
+    }
+    last = pending;
+    await new Promise((r) => setTimeout(r, delay));
+    delay = Math.min(delay * 2, 100);
+  }
+}
+
+function* _muxSlices(buf) {
+  for (let i = 0; i < buf.length; i += MUX_CACHE_CHUNK) yield buf.subarray(i, i + MUX_CACHE_CHUNK);
+}
+
 function _muxSendFrame(ws, type, streamId, payloadBuf, metaBuf) {
   if (ws.readyState !== 1) return;
   if (metaBuf) {
@@ -1551,22 +1635,8 @@ xrMuxWss.on("connection", (ws) => {
     activeStreams.clear();
   });
   ws.on("error", () => {});
-  ws.on("message", async (raw, isBinary) => {
-    if (!isBinary) return;
-    const buf = Buffer.isBuffer(raw) ? raw : Buffer.from(raw);
-    if (buf.length < 5) return;
-    const type = buf[0];
-    const streamId = buf.readUInt32BE(1);
 
-    if (type === MUX_TYPE_CANCEL) {
-      const ac = activeStreams.get(streamId);
-      if (ac) {
-        activeStreams.delete(streamId);
-        try { ac.abort(); } catch {}
-      }
-      return;
-    }
-    if (type !== MUX_TYPE_REQ || buf.length < 9) return;
+  const serve = async (buf, streamId, ac) => {
     const metaLen = buf.readUInt32BE(5);
     if (9 + metaLen > buf.length) return;
 
@@ -1616,27 +1686,19 @@ xrMuxWss.on("connection", (ws) => {
       const hit = _bareRamGet(cacheKey);
       if (hit) {
         const parsedUp = { ...(_parseUpstreamHeadersFromMap(hit.headers) || {}) };
-        let bodyBuf = hit.body;
+        const bodyBuf = hit.body;
         const enc = String(hit.headers["content-encoding"] || parsedUp["content-encoding"] || "").toLowerCase().trim();
         let muxEncoding = "";
+        let body = _muxSlices(bodyBuf || Buffer.alloc(0));
         if (bodyBuf && bodyBuf.length > 0 && (enc === "gzip" || enc === "deflate") && clientEncSet.has(enc)) {
           muxEncoding = enc;
           delete parsedUp["content-encoding"];
           delete parsedUp["content-length"];
         } else if (bodyBuf && bodyBuf.length > 0 && (enc === "gzip" || enc === "deflate" || enc === "br")) {
-          try {
-            const dec = enc === "gzip" ? createGunzip() : enc === "br" ? createBrotliDecompress() : createInflate();
-            const outChunks = [];
-            await new Promise((resDec, rejDec) => {
-              dec.on("data", (c) => outChunks.push(c));
-              dec.on("end", resDec);
-              dec.on("error", rejDec);
-              dec.end(bodyBuf);
-            });
-            bodyBuf = Buffer.concat(outChunks);
-            delete parsedUp["content-encoding"];
-            delete parsedUp["content-length"];
-          } catch {}
+          const dec = enc === "gzip" ? createGunzip() : enc === "br" ? createBrotliDecompress() : createInflate();
+          body = pipeline(Readable.from([bodyBuf]), dec, () => {});
+          delete parsedUp["content-encoding"];
+          delete parsedUp["content-length"];
         }
         const hdrMeta = Buffer.from(JSON.stringify({
           status: Number(hit.headers["x-bare-status"] || 200),
@@ -1645,9 +1707,11 @@ xrMuxWss.on("connection", (ws) => {
           muxEncoding,
           finalUrl: hit.headers["x-velo-final-url"] || u.href,
         }));
+        await _muxWaitWritable(ws, ac.signal);
         _muxSendFrame(ws, MUX_TYPE_HDR, streamId, null, hdrMeta);
-        if (bodyBuf && bodyBuf.length > 0) {
-          _muxSendFrame(ws, MUX_TYPE_DATA, streamId, bodyBuf);
+        for await (const chunk of body) {
+          await _muxWaitWritable(ws, ac.signal);
+          _muxSendFrame(ws, MUX_TYPE_DATA, streamId, chunk);
         }
         _muxSendFrame(ws, MUX_TYPE_END, streamId, null);
         return;
@@ -1655,142 +1719,169 @@ xrMuxWss.on("connection", (ws) => {
     }
 
     const bodySlice = buf.length > 9 + metaLen ? buf.subarray(9 + metaLen) : undefined;
+    const { upRes, finalUrl } = await _upstreamFetchWithRedirects(
+      u,
+      method,
+      reqHdrs,
+      bodySlice,
+      ac.signal,
+      followRedirects
+    );
+    // 送信待ちで読み出しが遅れる間に上流が切れても、未処理の error にしない(読み出し時に例外になる)
+    upRes.body.on("error", () => {});
+    const upStatus = upRes.statusCode || 200;
+    const upHeaders = {};
+    for (const [k, v] of Object.entries(upRes.headers || {})) {
+      if (v !== undefined) upHeaders[k.toLowerCase()] = v;
+    }
+
+    const rawEnc = String(Array.isArray(upHeaders["content-encoding"]) ? upHeaders["content-encoding"][0] : (upHeaders["content-encoding"] || "")).toLowerCase().trim();
+    const passthroughEnc = (rawEnc === "gzip" || rawEnc === "deflate") && clientEncSet.has(rawEnc);
+    const serverDecompress = !passthroughEnc && (rawEnc === "gzip" || rawEnc === "deflate" || rawEnc === "br");
+    const clientHeaders = { ...upHeaders };
+    if (passthroughEnc || serverDecompress) {
+      delete clientHeaders["content-encoding"];
+      delete clientHeaders["content-length"];
+    }
+
+    const hdrMeta = Buffer.from(JSON.stringify({
+      status: upStatus,
+      statusText: "",
+      headers: clientHeaders,
+      muxEncoding: passthroughEnc ? rawEnc : "",
+      finalUrl,
+    }));
+    await _muxWaitWritable(ws, ac.signal);
+    _muxSendFrame(ws, MUX_TYPE_HDR, streamId, null, hdrMeta);
+
+    if (method === "HEAD" || NULL_BODY_STATUS_CODES.has(upStatus)) {
+      try { await upRes.body.dump(); } catch {}
+      _muxSendFrame(ws, MUX_TYPE_END, streamId, null);
+      return;
+    }
+
+    const fakeOuter = { "x-bare-status": String(upStatus), "x-velo-final-url": finalUrl };
+    if (passthroughEnc) fakeOuter["content-encoding"] = rawEnc;
+    _splitBareRespHeadersObj(fakeOuter, JSON.stringify(passthroughEnc ? upHeaders : clientHeaders));
+    const ttlMs = (cacheKey && upStatus === 200) ? _bareCacheTtlMs(fakeOuter) : 0;
+    let capture = ttlMs > 0;
+    let chunks = [];
+    let totalBytes = 0;
+
+    const streamSrc = serverDecompress
+      ? pipeline(upRes.body, rawEnc === "gzip" ? createGunzip() : rawEnc === "br" ? createBrotliDecompress() : createInflate(), () => {})
+      : upRes.body;
+
+    const isMuxHtml = upStatus === 200 && /text\/html/i.test(String(upHeaders["content-type"] || ""));
+    if (isMuxHtml && upHeaders["link"]) {
+      _prewarmHtmlSubresources("", finalUrl, upHeaders["link"]);
+    }
+    let muxHtmlBufs = (isMuxHtml && !passthroughEnc) ? [] : null;
+    let muxHtmlBytes = 0;
+    let muxHtmlPrewarmed = false;
+    let htmlPeekDec = null;
+    if (isMuxHtml && passthroughEnc) {
+      try {
+        const peekBufs = [];
+        let peekBytes = 0;
+        htmlPeekDec = rawEnc === "gzip" ? createGunzip() : createInflate();
+        htmlPeekDec.on("data", (dc) => {
+          if (muxHtmlPrewarmed) return;
+          peekBufs.push(dc);
+          peekBytes += dc.length;
+          if (peekBytes >= 32768) {
+            muxHtmlPrewarmed = true;
+            _prewarmHtmlSubresources(Buffer.concat(peekBufs, peekBytes).toString("utf8", 0, 65536), finalUrl, null);
+            try { htmlPeekDec.destroy(); } catch {}
+            htmlPeekDec = null;
+          }
+        });
+        htmlPeekDec.on("end", () => {
+          if (!muxHtmlPrewarmed && peekBytes > 0) {
+            muxHtmlPrewarmed = true;
+            _prewarmHtmlSubresources(Buffer.concat(peekBufs, peekBytes).toString("utf8", 0, 65536), finalUrl, null);
+          }
+        });
+        htmlPeekDec.on("error", () => { htmlPeekDec = null; });
+      } catch { htmlPeekDec = null; }
+    }
+
+    for await (const chunk of streamSrc) {
+      await _muxWaitWritable(ws, ac.signal); // 切断・キャンセル時は例外になり、欠けた本文はキャッシュしない
+      const cbuf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      if (htmlPeekDec && !muxHtmlPrewarmed) {
+        try { htmlPeekDec.write(cbuf); } catch { htmlPeekDec = null; }
+      } else if (muxHtmlBufs && !muxHtmlPrewarmed) {
+        muxHtmlBufs.push(cbuf);
+        muxHtmlBytes += cbuf.length;
+        if (muxHtmlBytes >= 32768) {
+          muxHtmlPrewarmed = true;
+          _prewarmHtmlSubresources(Buffer.concat(muxHtmlBufs, muxHtmlBytes).toString("utf8", 0, 65536), finalUrl, null);
+          muxHtmlBufs = null;
+        }
+      }
+      if (capture) {
+        totalBytes += cbuf.length;
+        if (totalBytes > BARE_RAM_MAX_ITEM) {
+          capture = false;
+          chunks = [];
+        } else {
+          chunks.push(cbuf);
+        }
+      }
+      _muxSendFrame(ws, MUX_TYPE_DATA, streamId, cbuf);
+    }
+    if (htmlPeekDec) {
+      try { htmlPeekDec.end(); } catch {}
+      htmlPeekDec = null;
+    }
+    if (muxHtmlBufs && !muxHtmlPrewarmed && muxHtmlBytes > 0) {
+      _prewarmHtmlSubresources(Buffer.concat(muxHtmlBufs, muxHtmlBytes).toString("utf8", 0, 65536), finalUrl, null);
+    }
+    if (capture && totalBytes > 0) {
+      const fullBody = Buffer.concat(chunks, totalBytes);
+      _bareRamSet(cacheKey, {
+        statusCode: 200,
+        headers: fakeOuter,
+        body: fullBody,
+        size: fullBody.length,
+        exp: Date.now() + ttlMs,
+      });
+    }
+    _muxSendFrame(ws, MUX_TYPE_END, streamId, null);
+  };
+
+  ws.on("message", async (raw, isBinary) => {
+    if (!isBinary) return;
+    const buf = Buffer.isBuffer(raw) ? raw : Buffer.from(raw);
+    if (buf.length < 5) return;
+    const type = buf[0];
+    const streamId = buf.readUInt32BE(1);
+
+    if (type === MUX_TYPE_CANCEL) {
+      const ac = activeStreams.get(streamId);
+      if (ac) {
+        activeStreams.delete(streamId);
+        try { ac.abort(); } catch {}
+      }
+      return;
+    }
+    if (type !== MUX_TYPE_REQ || buf.length < 9) return;
+    if (activeStreams.has(streamId)) return; // 使用中の ID の再利用は、上限のすり抜けになるので無視
+    if (activeStreams.size >= MUX_MAX_STREAMS) {
+      _muxSendFrame(ws, MUX_TYPE_ERR, streamId, Buffer.from("too many streams"));
+      return;
+    }
     const ac = new AbortController();
     activeStreams.set(streamId, ac);
     try {
-      const { upRes, finalUrl } = await _upstreamFetchWithRedirects(
-        u,
-        method,
-        reqHdrs,
-        bodySlice,
-        ac.signal,
-        followRedirects
-      );
-      const upStatus = upRes.statusCode || 200;
-      const upHeaders = {};
-      for (const [k, v] of Object.entries(upRes.headers || {})) {
-        if (v !== undefined) upHeaders[k.toLowerCase()] = v;
-      }
-
-      const rawEnc = String(Array.isArray(upHeaders["content-encoding"]) ? upHeaders["content-encoding"][0] : (upHeaders["content-encoding"] || "")).toLowerCase().trim();
-      const passthroughEnc = (rawEnc === "gzip" || rawEnc === "deflate") && clientEncSet.has(rawEnc);
-      const serverDecompress = !passthroughEnc && (rawEnc === "gzip" || rawEnc === "deflate" || rawEnc === "br");
-      const clientHeaders = { ...upHeaders };
-      if (passthroughEnc || serverDecompress) {
-        delete clientHeaders["content-encoding"];
-        delete clientHeaders["content-length"];
-      }
-
-      const hdrMeta = Buffer.from(JSON.stringify({
-        status: upStatus,
-        statusText: "",
-        headers: clientHeaders,
-        muxEncoding: passthroughEnc ? rawEnc : "",
-        finalUrl,
-      }));
-      _muxSendFrame(ws, MUX_TYPE_HDR, streamId, null, hdrMeta);
-
-      if (method === "HEAD" || NULL_BODY_STATUS_CODES.has(upStatus)) {
-        try { await upRes.body.dump(); } catch {}
-        _muxSendFrame(ws, MUX_TYPE_END, streamId, null);
-        return;
-      }
-
-      const fakeOuter = { "x-bare-status": String(upStatus), "x-velo-final-url": finalUrl };
-      if (passthroughEnc) fakeOuter["content-encoding"] = rawEnc;
-      _splitBareRespHeadersObj(fakeOuter, JSON.stringify(passthroughEnc ? upHeaders : clientHeaders));
-      const ttlMs = (cacheKey && upStatus === 200) ? _bareCacheTtlMs(fakeOuter) : 0;
-      let capture = ttlMs > 0;
-      let chunks = [];
-      let totalBytes = 0;
-
-      const streamSrc = serverDecompress
-        ? upRes.body.pipe(rawEnc === "gzip" ? createGunzip() : rawEnc === "br" ? createBrotliDecompress() : createInflate())
-        : upRes.body;
-
-      const isMuxHtml = upStatus === 200 && /text\/html/i.test(String(upHeaders["content-type"] || ""));
-      if (isMuxHtml && upHeaders["link"]) {
-        _prewarmHtmlSubresources("", finalUrl, upHeaders["link"]);
-      }
-      let muxHtmlBufs = (isMuxHtml && !passthroughEnc) ? [] : null;
-      let muxHtmlBytes = 0;
-      let muxHtmlPrewarmed = false;
-      let htmlPeekDec = null;
-      if (isMuxHtml && passthroughEnc) {
-        try {
-          const peekBufs = [];
-          let peekBytes = 0;
-          htmlPeekDec = rawEnc === "gzip" ? createGunzip() : createInflate();
-          htmlPeekDec.on("data", (dc) => {
-            if (muxHtmlPrewarmed) return;
-            peekBufs.push(dc);
-            peekBytes += dc.length;
-            if (peekBytes >= 32768) {
-              muxHtmlPrewarmed = true;
-              _prewarmHtmlSubresources(Buffer.concat(peekBufs, peekBytes).toString("utf8", 0, 65536), finalUrl, null);
-              try { htmlPeekDec.destroy(); } catch {}
-              htmlPeekDec = null;
-            }
-          });
-          htmlPeekDec.on("end", () => {
-            if (!muxHtmlPrewarmed && peekBytes > 0) {
-              muxHtmlPrewarmed = true;
-              _prewarmHtmlSubresources(Buffer.concat(peekBufs, peekBytes).toString("utf8", 0, 65536), finalUrl, null);
-            }
-          });
-          htmlPeekDec.on("error", () => { htmlPeekDec = null; });
-        } catch { htmlPeekDec = null; }
-      }
-
-      for await (const chunk of streamSrc) {
-        if (ws.readyState !== 1) break;
-        const cbuf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-        if (htmlPeekDec && !muxHtmlPrewarmed) {
-          try { htmlPeekDec.write(cbuf); } catch { htmlPeekDec = null; }
-        } else if (muxHtmlBufs && !muxHtmlPrewarmed) {
-          muxHtmlBufs.push(cbuf);
-          muxHtmlBytes += cbuf.length;
-          if (muxHtmlBytes >= 32768) {
-            muxHtmlPrewarmed = true;
-            _prewarmHtmlSubresources(Buffer.concat(muxHtmlBufs, muxHtmlBytes).toString("utf8", 0, 65536), finalUrl, null);
-            muxHtmlBufs = null;
-          }
-        }
-        if (capture) {
-          totalBytes += cbuf.length;
-          if (totalBytes > BARE_RAM_MAX_ITEM) {
-            capture = false;
-            chunks = [];
-          } else {
-            chunks.push(cbuf);
-          }
-        }
-        _muxSendFrame(ws, MUX_TYPE_DATA, streamId, cbuf);
-      }
-      if (htmlPeekDec) {
-        try { htmlPeekDec.end(); } catch {}
-        htmlPeekDec = null;
-      }
-      if (muxHtmlBufs && !muxHtmlPrewarmed && muxHtmlBytes > 0) {
-        _prewarmHtmlSubresources(Buffer.concat(muxHtmlBufs, muxHtmlBytes).toString("utf8", 0, 65536), finalUrl, null);
-      }
-      if (capture && totalBytes > 0) {
-        const fullBody = Buffer.concat(chunks, totalBytes);
-        _bareRamSet(cacheKey, {
-          statusCode: 200,
-          headers: fakeOuter,
-          body: fullBody,
-          size: fullBody.length,
-          exp: Date.now() + ttlMs,
-        });
-      }
-      _muxSendFrame(ws, MUX_TYPE_END, streamId, null);
+      await serve(buf, streamId, ac);
     } catch (err) {
-      if (ws.readyState === 1) {
+      if (!ac.signal.aborted) {
         _muxSendFrame(ws, MUX_TYPE_ERR, streamId, Buffer.from(String((err && err.message) || "upstream error").slice(0, 200)));
       }
     } finally {
-      activeStreams.delete(streamId);
+      if (activeStreams.get(streamId) === ac) activeStreams.delete(streamId);
     }
   });
 });

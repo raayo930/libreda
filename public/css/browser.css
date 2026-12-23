@@ -1389,6 +1389,7 @@ body.ui-hidden #content-area {
   #more-options-panel,
   #bookmark-panel,
   #history-panel,
+  #ext-panel,
   #cookie-panel,
   #go-account-menu {
     top: calc(var(--bottom-bar-h) + var(--tab-strip-h) + 12px);
@@ -1566,7 +1567,9 @@ body.ui-hidden #content-area {
   }
 }
 
-#cookie-panel {
+#ext-btn-area { display: flex; align-items: center; gap: 4px; }
+
+#ext-panel, #cookie-panel {
   position: fixed;
   bottom: calc(var(--bottom-bar-h) + var(--safe-bottom) + 8px);
   width: 260px;
@@ -1578,7 +1581,7 @@ body.ui-hidden #content-area {
   display: none; flex-direction: column;
   overflow: hidden; padding: 6px 0 8px;
 }
-#cookie-panel.open { display: flex; }
+#ext-panel.open, #cookie-panel.open { display: flex; }
 .ext-panel-header {
   display: flex; align-items: center; gap: 8px;
   padding: 10px 16px 8px;
@@ -1824,6 +1827,10 @@ button, a, .strip-tab, .bm-item, .hist-item, .mo-item, .ext-row, .nt-shortcut {
     height: 40px;
   }
 
+  #ext-panel {
+    width: min(280px, calc(100vw - 16px));
+    border-radius: 16px;
+  }
   .ext-row {
     min-height: 48px;
   }
@@ -1969,6 +1976,7 @@ body.ui-hidden #tc-progress-bar {
   from { opacity: 0; }
   to { opacity: 1; }
 }
+#ext-panel.open,
 #cookie-panel.open,
 #bookmark-panel.open,
 #history-panel.open,
@@ -2496,6 +2504,7 @@ body.ui-hidden #find-bar {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1) !important;
 }
 
+[data-ui="beta"] #ext-panel.open,
 [data-ui="beta"] #cookie-panel.open,
 [data-ui="beta"] #bookmark-panel.open,
 [data-ui="beta"] #history-panel.open,
@@ -2509,6 +2518,7 @@ body.ui-hidden #find-bar {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
+[data-ui="beta"]:not([data-theme="light"]) #ext-panel.open,
 [data-ui="beta"]:not([data-theme="light"]) #cookie-panel.open,
 [data-ui="beta"]:not([data-theme="light"]) #bookmark-panel.open,
 [data-ui="beta"]:not([data-theme="light"]) #history-panel.open,
@@ -2542,6 +2552,7 @@ body.ui-hidden #find-bar {
     top: calc(var(--tab-strip-h) + var(--top-bar-h) + var(--safe-top) + 8px);
   }
   [data-ui="beta"] #site-panel,
+  [data-ui="beta"] #ext-panel,
   [data-ui="beta"] #cookie-panel,
   [data-ui="beta"] #bookmark-panel,
   [data-ui="beta"] #history-panel,

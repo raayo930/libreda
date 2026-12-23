@@ -384,7 +384,7 @@ self.addEventListener('message', (event) => {
         : false;
       const payload = {
         type: 'velo-status',
-        engine: 'Velo',
+        engine: 'Velo V1',
         build: self.__tcSwBuild || '',
         swActive: true,
         transport,
@@ -911,6 +911,10 @@ xr.on('beforemod', async (event) => {
       } catch (e) {}
     }
     const ct = String(resCtx.getHeader('content-type') || '');
+
+    if (dest === 'script' || dest === 'worker') {
+      try { self.TCRewriteCache.attach(resCtx); } catch (e) {}
+    }
 
     if (resCtx.headers['set-cookie'] && resCtx.ultraviolet && resCtx.ultraviolet.cookie) {
       const uv = resCtx.ultraviolet;

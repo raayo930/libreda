@@ -212,7 +212,6 @@
     return PLAYER_SCRIPT_RE.test(String(text || '').slice(0, 600000));
   }
 
-  // 広告ローダー（inline / 外部JS）の特徴を判定する
   function scriptIsAd(text, attrs) {
     var t = String(text || '');
     var a = String(attrs || '');

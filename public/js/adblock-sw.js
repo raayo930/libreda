@@ -182,7 +182,6 @@
       return false;
     }
 
-    // document.write で書き込まれる広告マークアップを止める
     try {
       var dp = Document.prototype;
       var ow = dp.write, owl = dp.writeln;
@@ -199,7 +198,6 @@
       dp.writeln = function () { if (filter(arguments)) return; return owl.apply(this, arguments); };
     } catch (e) {}
 
-    // 広告 iframe の srcdoc 生成を止める
     try {
       var sd = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'srcdoc');
       if (sd && sd.set) {
@@ -218,7 +216,6 @@
       }
     } catch (e) {}
 
-    // ユーザー操作なしのポップアップ（ポップアンダー）を抑止
     try {
       var owOpen = window.open;
       window.open = function (url) {
@@ -372,7 +369,7 @@
     var R = self.TC_AD_RULES;
     if (!R || typeof html !== 'string' || !html) return html;
 
-    // 1) Clickadu: data-clocid の外部スクリプトと、その直前の難読化ローダーを削除
+    // Clickadu: data-clocid の外部スクリプトと、その直前の難読化ローダーを削除
     try {
       var clocidRe = /<script\b[^>]*\bdata-clocid\b[^>]*>[\s\S]*?<\/script\s*>/gi;
       var m;
@@ -401,7 +398,6 @@
       }
     } catch (e) {}
 
-    // 2) 広告の inline スクリプト / 広告URLを指す script タグを削除
     try {
       html = html.replace(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi, function (all, attrs, body) {
         var srcM = /\bsrc\s*=\s*(["'])([\s\S]*?)\1/i.exec(attrs);
@@ -423,7 +419,6 @@
       });
     } catch (e) {}
 
-    // 3) サーバー側で埋め込まれた広告 iframe を削除
     try {
       html = html.replace(/<iframe\b([^>]*)>[\s\S]*?<\/iframe\s*>/gi, function (all, attrs) {
         var srcM = /\bsrc\s*=\s*(["'])([\s\S]*?)\1/i.exec(attrs);
@@ -436,7 +431,6 @@
       });
     } catch (e) {}
 
-    // 4) 空になった広告用ラッパーを削除
     try {
       html = html.replace(/<div\b[^>]*\bclass\s*=\s*(["'])[^"']*\bpop--excl\b[^"']*\1[^>]*>\s*<\/div\s*>/gi, '');
     } catch (e) {}

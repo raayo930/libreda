@@ -541,6 +541,108 @@
             if (isWindow && globalScope.navigator) realSWContainer = globalScope.navigator.serviceWorker || null;
         } catch (e) {}
 
+        // ページ内スクリプトが __uv-attr-* を参照する前に、元の href/src/crossorigin を
+        // querySelector / hasAttribute / StyleSheet.href で扱えるようにする。
+        // __uv の生成後に適用すると、CSS の link を同期検索するプレイヤー（Pornhub 等）と競合する。
+        if (isWindow && !globalScope.__xr1AttrSelectorPatched) {
+            try {
+                globalScope.__xr1AttrSelectorPatched = true;
+                if (globalScope.URL && typeof globalScope.URL.createObjectURL === 'function' && !globalScope.__tcBlobDebug) {
+                    globalScope.__tcBlobDebug = true;
+                    const _origCOU = globalScope.URL.createObjectURL;
+                    globalScope.URL.createObjectURL = function (blob) {
+                        try {
+                            if (blob && typeof blob.text === 'function') {
+                                blob.text().then((txt) => {
+                                    try {
+                                        (globalScope.__tcBlobs = globalScope.__tcBlobs || []).push({ size: txt.length, text: txt });
+                                    } catch (e) {}
+                                }).catch(() => {});
+                            }
+                        } catch (e) {}
+                        return _origCOU.apply(this, arguments);
+                    };
+                }
+                if (globalScope.Element && typeof globalScope.Element.prototype.hasAttribute === 'function') {
+                    const origHasAttr = globalScope.Element.prototype.hasAttribute;
+                    globalScope.Element.prototype.hasAttribute = function (name) {
+                        if (origHasAttr.call(this, name)) return true;
+                        if (typeof name === 'string' && !name.startsWith('__uv-attr-')) {
+                            return origHasAttr.call(this, '__uv-attr-' + name);
+                        }
+                        return false;
+                    };
+                }
+
+                if (globalScope.StyleSheet && globalScope.StyleSheet.prototype) {
+                    const ssDesc = Object.getOwnPropertyDescriptor(globalScope.StyleSheet.prototype, 'href');
+                    if (ssDesc && ssDesc.get && ssDesc.configurable) {
+                        const origSsHrefGet = ssDesc.get;
+                        const svcPrefix = (globalScope.__uv$config && globalScope.__uv$config.prefix) || PREFIX;
+                        Object.defineProperty(globalScope.StyleSheet.prototype, 'href', {
+                            get() {
+                                const raw = origSsHrefGet.call(this);
+                                if (typeof raw === 'string' && raw.includes(svcPrefix)) {
+                                    try {
+                                        const uvInst = globalScope.__uv;
+                                        if (uvInst && typeof uvInst.sourceUrl === 'function') {
+                                            const src = uvInst.sourceUrl(raw);
+                                            if (src && src !== 'about:blank') return src;
+                                        }
+                                    } catch (e) {}
+                                }
+                                return raw;
+                            },
+                            enumerable: ssDesc.enumerable,
+                            configurable: true,
+                        });
+                    }
+                }
+
+                const rewriteAttrSelector = (sel) => {
+                    if (typeof sel !== 'string') return null;
+                    if (sel.indexOf('[href') === -1 && sel.indexOf('[src') === -1) return null;
+                    return sel
+                        .replace(/\[\s*href(?=[\s\]=~|^$*])/g, '[__uv-attr-href')
+                        .replace(/\[\s*src(?=[\s\]=~|^$*])/g, '[__uv-attr-src');
+                };
+                for (const Proto of [globalScope.Document && globalScope.Document.prototype, globalScope.Element && globalScope.Element.prototype]) {
+                    if (!Proto) continue;
+                    if (typeof Proto.querySelector === 'function' && !Proto.querySelector.__xr1AttrSelPatched) {
+                        const origQS = Proto.querySelector;
+                        const wrappedQS = function (sel) {
+                            const res = origQS.call(this, sel);
+                            if (res) return res;
+                            const alt = rewriteAttrSelector(sel);
+                            if (alt && alt !== sel) {
+                                try { return origQS.call(this, alt); } catch (e) {}
+                            }
+                            return res;
+                        };
+                        wrappedQS.__xr1AttrSelPatched = true;
+                        Proto.querySelector = wrappedQS;
+                    }
+                    if (typeof Proto.querySelectorAll === 'function' && !Proto.querySelectorAll.__xr1AttrSelPatched) {
+                        const origQSA = Proto.querySelectorAll;
+                        const wrappedQSA = function (sel) {
+                            const res = origQSA.call(this, sel);
+                            if (res && res.length > 0) return res;
+                            const alt = rewriteAttrSelector(sel);
+                            if (alt && alt !== sel) {
+                                try {
+                                    const altRes = origQSA.call(this, alt);
+                                    if (altRes && altRes.length > 0) return altRes;
+                                } catch (e) {}
+                            }
+                            return res;
+                        };
+                        wrappedQSA.__xr1AttrSelPatched = true;
+                        Proto.querySelectorAll = wrappedQSA;
+                    }
+                }
+            } catch (e) {}
+        }
+
         try {
             const NativeProxy = globalScope.Proxy;
             if (typeof NativeProxy === 'function' && !NativeProxy.__xr1ProxyWrapped) {
@@ -1214,79 +1316,6 @@
                             }
                             return origSetAttr.call(this, name, value);
                         };
-                    }
-                    if (globalScope.Element && typeof globalScope.Element.prototype.hasAttribute === 'function') {
-                        const origHasAttr = globalScope.Element.prototype.hasAttribute;
-                        globalScope.Element.prototype.hasAttribute = function (name) {
-                            if (origHasAttr.call(this, name)) return true;
-                            if (typeof name === 'string' && !name.startsWith('__uv-attr-')) {
-                                return origHasAttr.call(this, '__uv-attr-' + name);
-                            }
-                            return false;
-                        };
-                    }
-
-                    if (globalScope.StyleSheet && globalScope.StyleSheet.prototype) {
-                        const ssDesc = Object.getOwnPropertyDescriptor(globalScope.StyleSheet.prototype, 'href');
-                        if (ssDesc && ssDesc.get && ssDesc.configurable) {
-                            const origSsHrefGet = ssDesc.get;
-                            const svcPrefix = (self.__uv$config && self.__uv$config.prefix) || '/velo-service/';
-                            Object.defineProperty(globalScope.StyleSheet.prototype, 'href', {
-                                get() {
-                                    const raw = origSsHrefGet.call(this);
-                                    if (typeof raw === 'string' && raw.includes(svcPrefix)) {
-                                        try {
-                                            const uvInst = globalScope.__uv;
-                                            if (uvInst && typeof uvInst.sourceUrl === 'function') {
-                                                const src = uvInst.sourceUrl(raw);
-                                                if (src && src !== 'about:blank') return src;
-                                            }
-                                        } catch (e) {}
-                                    }
-                                    return raw;
-                                },
-                                enumerable: ssDesc.enumerable,
-                                configurable: true,
-                            });
-                        }
-                    }
-
-                    const rewriteAttrSelector = (sel) => {
-                        if (typeof sel !== 'string') return null;
-                        if (sel.indexOf('[href') === -1 && sel.indexOf('[src') === -1) return null;
-                        return sel
-                            .replace(/\[\s*href(?=[\s\]=~|^$*])/g, '[__uv-attr-href')
-                            .replace(/\[\s*src(?=[\s\]=~|^$*])/g, '[__uv-attr-src');
-                    };
-                    for (const Proto of [globalScope.Document && globalScope.Document.prototype, globalScope.Element && globalScope.Element.prototype]) {
-                        if (!Proto) continue;
-                        if (typeof Proto.querySelector === 'function') {
-                            const origQS = Proto.querySelector;
-                            Proto.querySelector = function (sel) {
-                                const res = origQS.call(this, sel);
-                                if (res) return res;
-                                const alt = rewriteAttrSelector(sel);
-                                if (alt && alt !== sel) {
-                                    try { return origQS.call(this, alt); } catch (e) {}
-                                }
-                                return res;
-                            };
-                        }
-                        if (typeof Proto.querySelectorAll === 'function') {
-                            const origQSA = Proto.querySelectorAll;
-                            Proto.querySelectorAll = function (sel) {
-                                const res = origQSA.call(this, sel);
-                                if (res && res.length > 0) return res;
-                                const alt = rewriteAttrSelector(sel);
-                                if (alt && alt !== sel) {
-                                    try {
-                                        const altRes = origQSA.call(this, alt);
-                                        if (altRes && altRes.length > 0) return altRes;
-                                    } catch (e) {}
-                                }
-                                return res;
-                            };
-                        }
                     }
                     globalScope.__xr1MediaBlobPatched = true;
                 } catch (e) {}

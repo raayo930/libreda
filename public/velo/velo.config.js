@@ -2,6 +2,31 @@
     const PREFIX = '/velo-service/';
     const LEGACY_PREFIXES = ['/velo-service/', '/xr1-service/', '/service3/'];
     const PASS_THROUGH_SCHEMES = /^(#|about:|data:|mailto:|tel:|blob:|ws:|wss:)/i;
+    // Blob workers built from UV-rewritten function sources reference `__uv` in their
+    // own global scope (e.g. hls.js transmuxer). Prepend a tiny shim before the blob code.
+    const XR1_WORKER_SHIM = [
+        '(function(){',
+        'try{',
+        'var uv={methods:{setSource:"__uv$setSource",source:"__uv$source",location:"__uv$location",function:"__uv$function",string:"__uv$string",eval:"__uv$eval",parent:"__uv$parent",top:"__uv$top"}};',
+        'uv.$wrap=function(t){return t==="location"?uv.methods.location:t==="eval"?uv.methods.eval:t};',
+        'uv.$get=function(t){return t};',
+        'uv.$set=function(t,r){return r};',
+        'uv.location=self.location;',
+        'uv.eval=function(s){return (0,eval)(s)};',
+        'self.__uv=uv;',
+        'if(!self.__uv$config)self.__uv$config={prefix:location.origin+"/velo-service/",encodeUrl:function(u){return u},decodeUrl:function(u){return u}};',
+        'var dp=Object.defineProperty;',
+        'function def(n,g){try{var d=Object.getOwnPropertyDescriptor(Object.prototype,n);if(d&&d.get)return;dp(Object.prototype,n,{configurable:true,enumerable:false,get:g});}catch(e){}}',
+        'try{if(!Object.getOwnPropertyDescriptor(Object.prototype,"__uv$setSource"))dp(Object.prototype,"__uv$setSource",{configurable:true,writable:true,enumerable:false,value:function(){return this;}});}catch(e){}',
+        'def("__uv$source",function(){return self.__uv});',
+        'def("__uv$location",function(){return self.__uv.location});',
+        'def("__uv$parent",function(){return self});',
+        'def("__uv$top",function(){return self});',
+        'def("__uv$eval",function(){return self.__uv.eval});',
+        '}catch(e){}',
+        '})();',
+        ''
+    ].join('\n');
 
     const _encMemo = new Map();
     const _decMemo = new Map();
@@ -690,6 +715,10 @@
             if (!__uv || globalScope.__xr1PostUvApplied) return false;
             globalScope.__xr1PostUvApplied = true;
 
+            const xr1JsBlobs = new Map();
+            const xr1WrapperBlobs = new WeakSet();
+            const xr1WrappedWorkerUrls = new Map();
+
             try {
                 const m = __uv.methods || {};
                 const realWin = globalScope;
@@ -989,13 +1018,27 @@
                         let url = scriptURL;
                         let isBlob = false;
                         try {
-                            const s = String(url);
-                            if (s.startsWith('blob:')) {
+                            const origS = String(url);
+                            if (origS.startsWith('blob:')) {
                                 isBlob = true;
                                 const realOrigin = globalScope.location && globalScope.location.origin;
-                                if (realOrigin && realOrigin !== 'null' && !s.startsWith('blob:' + realOrigin + '/')) {
-                                    const m = s.match(/^blob:https?:\/\/[^/]+(\/.*)$/);
+                                if (realOrigin && realOrigin !== 'null' && !origS.startsWith('blob:' + realOrigin + '/')) {
+                                    const m = origS.match(/^blob:https?:\/\/[^/]+(\/.*)$/);
                                     if (m) url = 'blob:' + realOrigin + m[1];
+                                }
+                                const blob = xr1JsBlobs.get(origS) || xr1JsBlobs.get(String(url));
+                                if (blob && typeof globalScope.Blob === 'function' && globalScope.URL && typeof globalScope.URL.createObjectURL === 'function') {
+                                    try {
+                                        const cacheKey = origS;
+                                        let wrappedUrl = xr1WrappedWorkerUrls.get(cacheKey);
+                                        if (!wrappedUrl) {
+                                            const wrappedBlob = new globalScope.Blob([XR1_WORKER_SHIM, blob], { type: blob.type || 'text/javascript' });
+                                            xr1WrapperBlobs.add(wrappedBlob);
+                                            wrappedUrl = globalScope.URL.createObjectURL(wrappedBlob);
+                                            xr1WrappedWorkerUrls.set(cacheKey, wrappedUrl);
+                                        }
+                                        url = wrappedUrl;
+                                    } catch (e) {}
                                 }
                             }
                         } catch (e) {}
@@ -1275,14 +1318,33 @@
                     };
                     if (globalScope.URL && typeof globalScope.URL.createObjectURL === 'function') {
                         const uvCreateObjUrl = globalScope.URL.createObjectURL;
-                        globalScope.URL.createObjectURL = function () {
-                            return restoreBlobOrigin(uvCreateObjUrl.apply(this, arguments));
+                        globalScope.URL.createObjectURL = function (obj) {
+                            const out = restoreBlobOrigin(uvCreateObjUrl.apply(this, arguments));
+                            try {
+                                if (obj && typeof globalScope.Blob === 'function' && obj instanceof globalScope.Blob && !xr1WrapperBlobs.has(obj) && typeof out === 'string') {
+                                    const t = String(obj.type || '').toLowerCase();
+                                    if (!t || /(?:java|ecma)script|text\/plain/.test(t)) xr1JsBlobs.set(out, obj);
+                                }
+                            } catch (e) {}
+                            return out;
                         };
                     }
                     if (globalScope.URL && typeof globalScope.URL.revokeObjectURL === 'function') {
                         const uvRevokeObjUrl = globalScope.URL.revokeObjectURL;
                         globalScope.URL.revokeObjectURL = function (url) {
-                            return uvRevokeObjUrl.call(this, restoreBlobOrigin(url));
+                            const target = restoreBlobOrigin(url);
+                            try {
+                                const wrapped = xr1WrappedWorkerUrls.get(String(url)) || xr1WrappedWorkerUrls.get(String(target));
+                                if (wrapped) {
+                                    xr1WrappedWorkerUrls.delete(String(url));
+                                    xr1WrappedWorkerUrls.delete(String(target));
+                                    xr1JsBlobs.delete(wrapped);
+                                    try { uvRevokeObjUrl.call(this, wrapped); } catch (e) {}
+                                }
+                                xr1JsBlobs.delete(String(url));
+                                xr1JsBlobs.delete(String(target));
+                            } catch (e) {}
+                            return uvRevokeObjUrl.call(this, target);
                         };
                     }
                     if (typeof globalScope.fetch === 'function') {

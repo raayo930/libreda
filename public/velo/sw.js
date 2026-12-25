@@ -781,7 +781,13 @@ xr.on('request', (event) => {
     const isGoogleTopAuthNav = (reqDest === 'document' || reqDest === 'iframe') &&
       targetUrl.hostname === 'accounts.google.com' &&
       !/^\/(_\/bscframe|RotateCookiesPage|o\/oauth2\/iframe)/i.test(targetUrl.pathname);
-    const isAppTopFrameNav = (reqDest === 'document') || isGoogleTopAuthNav ||
+    let isSameOriginFrameNav = false;
+    if (reqDest === 'iframe' && h.referer) {
+      try {
+        isSameOriginFrameNav = new URL(h.referer).origin === targetUrl.origin;
+      } catch (e) {}
+    }
+    const isAppTopFrameNav = (reqDest === 'document') || isGoogleTopAuthNav || isSameOriginFrameNav ||
       (reqDest === 'iframe' && (!origRef || origRef.indexOf(self.location.origin + __uv$config.prefix) !== 0));
 
     if (!h.referer && (isMutating || !isAppTopFrameNav)) {

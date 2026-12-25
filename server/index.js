@@ -630,27 +630,155 @@ async function getPatchedHandler() {
   const cNeedle = 'e.call$=function(t,r,l=[]){return t[r].apply(t,l)}';
   const cRepl = 'e.call$=function(t,r,l=[]){if(r==="postMessage"&&t&&typeof t[e.methods.setSource]==="function"){try{t[e.methods.setSource](e)}catch{}}return t[r].apply(t,l)}';
   const initNeedle = 'set(t){this.eval=t}})}})();';
-  const initRepl = 'set(t){this.eval=t}}),(()=>{try{if(o.parent&&o.parent!==o&&"__uv"in o.parent){const arr=o.parent.__xr1ChildUvs||(o.parent.__xr1ChildUvs=[]);if(arr.length>64)arr.splice(0,arr.length-32);arr.push(e)}}catch{}})()}})();';
+  const initRepl =
+    'set(t){this.eval=t}}),(()=>{try{' +
+    'try{let rid="";try{const tp=o.top||o;const seq=tp.__xr1WinSeq=(tp.__xr1WinSeq||0)+1;rid="xr1_"+seq+"_"+Math.random().toString(36).slice(2,8);' +
+    'const reg=tp.__xr1WinReg||(tp.__xr1WinReg=Object.create(null));' +
+    'try{for(const k in reg){if(k!==rid&&reg[k]===o)delete reg[k]}}catch{}' +
+    'reg[rid]=o;o.__xr1WinId=rid;e.__xr1WinId=rid;e.__xr1Win=o;' +
+    'try{if(reg&&Object.keys(reg).length>512){const fk=Object.keys(reg)[0];delete reg[fk]}}catch{}' +
+    '}catch{}' +
+    'try{if(o.MessageEvent&&o.MessageEvent.prototype){a.overrideDescriptor(o.MessageEvent.prototype,"source",{get:(t,r)=>{try{const d=a.message.messageData.get.call(r);if(d&&typeof d=="object"&&typeof d.__source=="string"){let rg=null;try{rg=o.top.__xr1WinReg}catch{}const rw=(rg&&rg[d.__source])||null;if(rw)return rw}}catch{}return t.call(r)}})}}catch{}' +
+    '}catch{}' +
+    '}catch{}})()}})();';
   const pmNeedle = 'a.message.on("postMessage",t=>{let r=t.data.origin,l=e.call;t.that&&(l=t.that.__uv$source.call),t.data.origin="*",t.data.message={__data:t.data.message,__origin:(t.that||t.target).__uv$source.location.origin,__to:r},t.respondWith(h?l(t.target,[t.data.message,t.data.transfer],t.that):l(t.target,[t.data.message,t.data.origin,t.data.transfer],t.that))})';
-  const pmRepl =
-    'a.message.on("postMessage",t=>{' +
-    'let r=t.data.origin,s=(t.that||t.target).__uv$source,fallbackOrig="";' +
-    'if(!s||s===e){try{const st=String(new Error().stack||""),pfx=e.prefix||(A&&A.prefix)||"/velo-service/",lines=st.split("\\n");' +
-    'const matchOrigin=(co)=>{if(!co||co===e.location.origin||co===self.location.origin)return false;fallbackOrig=co;let fw=null;' +
-    'try{const ch=o.__xr1ChildUvs;if(Array.isArray(ch)){for(let ci=ch.length-1;ci>=0;ci--){const u=ch[ci];try{if(u&&u.location&&u.location.origin===co){fw=u;break}}catch{}}}}catch{}' +
-    'if(!fw){const findW=(w,d)=>{if(!w||d>5)return null;try{if(w!==o&&w.__uv&&w.__uv.location&&w.__uv.location.origin===co)return w.__uv}catch{}' +
-    'try{for(let fi=0;fi<w.frames.length;fi++){const f=findW(w.frames[fi],d+1);if(f)return f}}catch{}return null};fw=findW(o,0)}' +
-    'if(fw)s=fw;return true};' +
-    'for(let li=1;li<lines.length;li++){const ln=lines[li];' +
-    'const p=ln.indexOf(pfx);' +
-    'if(p>=0){const seg=ln.slice(p+pfx.length).split(/[):\\s?#]/)[0];' +
-    'try{const dec=(e.decodeUrl?e.decodeUrl(seg):A.decodeUrl(seg));if(dec&&/^https?:\\/\\//i.test(dec)&&matchOrigin(new URL(dec).origin))break}catch{}}' +
-    'else{const hm=/https?:\\/\\/[^\\s):"\x27]+/i.exec(ln);if(hm){try{const uo=new URL(hm[0]);if(uo.origin!==self.location.origin&&matchOrigin(uo.origin))break}catch{}}}' +
-    '}}catch{}}' +
-    'const l=(s&&s.call)||e.call,orig=fallbackOrig||(s&&s.location&&s.location.origin)||e.location.origin;' +
-    'if(r&&typeof r==="object"){t.data.transfer=r.transfer||t.data.transfer;r=r.targetOrigin||"*"}' +
-    't.data.origin="*";t.data.message={__data:t.data.message,__origin:orig,__to:r};' +
-    't.respondWith(h?l(t.target,[t.data.message,t.data.transfer],t.that):l(t.target,[t.data.message,t.data.origin,t.data.transfer],t.that))})';
+  const pmFn = function (t) {
+    let r = t.data.origin;
+    let s = (t.that || t.target).__uv$source;
+    let fallbackOrig = "";
+    try {
+      const nt = o.top || o;
+      let tabRoot = o;
+      try {
+        for (let k = 0; k < 16; k++) {
+          const p = tabRoot.parent;
+          if (!p || p === tabRoot || p === nt) break;
+          tabRoot = p;
+        }
+      } catch {}
+      const sameTab = (w) => {
+        try {
+          let r = w;
+          const t = w.top || w;
+          for (let k = 0; k < 16; k++) {
+            const p = r.parent;
+            if (!p || p === r || p === t) break;
+            r = p;
+          }
+          return r === tabRoot;
+        } catch { return false; }
+      };
+      const all = [];
+      const add = (w) => {
+        if (!w || all.indexOf(w) >= 0) return;
+        try {
+          if (!w.__uv || !w.__uv.location) return;
+        } catch { return; }
+        if (!sameTab(w)) return;
+        const uvh = String(w.__uv.location.href || "").split("#")[0];
+        const scripts = [];
+        try {
+          const ss = w.document.querySelectorAll("script[src]");
+          for (let i = 0; i < ss.length; i++) {
+            try { scripts.push(String(ss[i].src || "").split("#")[0]); } catch {}
+          }
+        } catch {}
+        all.push({ w: w, uv: w.__uv, href: uvh, scripts: scripts });
+      };
+      add(o);
+      try { if (s && s.__xr1Win) add(s.__xr1Win); } catch {}
+      try {
+        const rg = nt.__xr1WinReg || {};
+        for (const k in rg) { try { add(rg[k]); } catch {} }
+      } catch {}
+      const pfx = e.prefix || (A && A.prefix) || "/velo-service/";
+      const po = self.location.origin;
+      const norm = (u) => {
+        let x = String(u || "").split("#")[0];
+        try {
+          if (x.indexOf(po + pfx) === 0) {
+            const seg = x.slice((po + pfx).length).split(/[?#]/)[0];
+            const dec = e.decodeUrl ? e.decodeUrl(seg) : A.decodeUrl(seg);
+            if (dec) x = String(dec).split("#")[0];
+          }
+        } catch {}
+        return x;
+      };
+      const stackUrls = [];
+      const st = String(new Error().stack || "");
+      const lines = st.split("\n");
+      for (let i = 0; i < lines.length && stackUrls.length < 12; i++) {
+        const m = /(https?:\/\/[^\s()]+?):\d+:\d+\)?$/.exec(lines[i].trim());
+        if (m && stackUrls.indexOf(m[1]) < 0) stackUrls.push(m[1]);
+      }
+      let pick = null;
+      for (let i = 0; i < stackUrls.length && !pick; i++) {
+        const su = norm(stackUrls[i]);
+        if (!/^https?:\/\//i.test(su)) continue;
+        if (su.indexOf(po + "/velo/") === 0) continue;
+        const sp = su.replace(/\?.*$/, "");
+        const cs = [];
+        for (let j = 0; j < all.length; j++) {
+          const fh = all[j].href;
+          if (!fh || fh === "about:blank") continue;
+          if (fh === su || fh.replace(/\?.*$/, "") === sp) cs.push(all[j]);
+        }
+        if (!cs.length) {
+          for (let j = 0; j < all.length; j++) {
+            const sc = all[j].scripts;
+            if (sc && (sc.indexOf(su) >= 0 || sc.indexOf(sp) >= 0)) { cs.push(all[j]); break; }
+          }
+        }
+        if (cs.length === 1) pick = cs[0];
+        else if (cs.length > 1) pick = cs.find((f) => f.uv === s) || cs.find((f) => f.w === o) || cs[0];
+      }
+      if (!pick && stackUrls.length) {
+        for (let i = 0; i < stackUrls.length && !pick; i++) {
+          let oo = "";
+          try { oo = new URL(norm(stackUrls[i])).origin; } catch {}
+          if (!oo || oo === e.location.origin || oo === self.location.origin) continue;
+          const cs = [];
+          for (let j = 0; j < all.length; j++) {
+            try {
+              if (all[j].uv && all[j].uv.location && all[j].uv.location.origin === oo) cs.push(all[j]);
+            } catch {}
+          }
+          if (cs.length === 1) pick = cs[0];
+          else if (cs.length > 1) pick = cs.find((f) => f.uv === s) || null;
+        }
+      }
+      if (pick) {
+        s = pick.uv;
+        try { fallbackOrig = pick.uv.location.origin || ""; } catch {}
+      }
+    } catch {}
+    const l = (s && s.call) || e.call;
+    const orig = fallbackOrig || (s && s.location && s.location.origin) || e.location.origin;
+    let sw = null;
+    try { if (s && s.__xr1Win) sw = s.__xr1Win; } catch {}
+    if (!sw && s) {
+      try {
+        const rg = (o.top || o).__xr1WinReg;
+        if (rg && s.__xr1WinId) sw = rg[s.__xr1WinId];
+      } catch {}
+    }
+    if (!sw && s === e) sw = o;
+    if (!sw) sw = o;
+    let sid = "";
+    try {
+      if (sw && sw.__xr1WinId) sid = sw.__xr1WinId;
+      else if (s && s.__xr1WinId) sid = s.__xr1WinId;
+      else if (e && e.__xr1WinId) sid = e.__xr1WinId;
+    } catch {}
+    if (r && typeof r === "object") {
+      t.data.transfer = r.transfer || t.data.transfer;
+      r = r.targetOrigin || "*";
+    }
+    t.data.origin = "*";
+    t.data.message = { __data: t.data.message, __origin: orig, __source: sid, __to: r };
+    t.respondWith(h ? l(t.target, [t.data.message, t.data.transfer], t.that) : l(t.target, [t.data.message, t.data.origin, t.data.transfer], t.that));
+  };
+  const pmRepl = 'a.message.on("postMessage",' + pmFn.toString() + ')';
   const wkNeedle = 'a.workers.on("worker",t=>{t.data.url=e.rewriteUrl(t.data.url)})';
   const wkRepl = 'a.workers.on("worker",t=>{const raw=String(t.data.url||"");const opts=t.data.options;const isMod=!!(opts&&typeof opts==="object"&&opts.type==="module");if(raw.startsWith("blob:")){const mapped=(e.blobUrls&&e.blobUrls.get(raw))||raw.replace(/^blob:https?:\\/\\/[^/]+/,"blob:"+location.origin);const w=Reflect.construct(t.target,opts?[mapped,opts]:[mapped]);try{w.__xr1IsBlobWorker=!0;if(isMod)w.__xr1IsModuleWorker=!0}catch{}return t.respondWith(w)}t.data.url=e.rewriteUrl(t.data.url);if(isMod){const w=Reflect.construct(t.target,[t.data.url,opts]);try{w.__xr1IsModuleWorker=!0}catch{}return t.respondWith(w)}})';
   const wpmNeedle = 'a.workers.on("postMessage",t=>{let r=t.data.origin;t.data.origin="*",t.data.message={__data:t.data.message,__origin:e.meta.url.origin,__to:r}})';

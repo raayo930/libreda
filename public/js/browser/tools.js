@@ -183,7 +183,7 @@ function setTabSleepMinutes(min) {
 }
 
 function sleepTab(tab) {
-  if (!tab || tab.id === activeTabId || tab.isNew || tab.sleeping || tab.lazy || tab.audible) return false;
+  if (!tab || tab.id === activeTabId || tab.id === splitTabId || tab.isNew || tab.sleeping || tab.lazy || tab.audible) return false;
   document.querySelectorAll(`.tab-content[data-id="${tab.id}"]`).forEach(content => {
     const iframe = content.querySelector('iframe');
     if (iframe) {
@@ -620,3 +620,59 @@ function resolveFrameRealUrl(iframe, tab) {
     if (u) prefetchProxyPage(u);
   }, { passive: true, capture: true });
 })();
+
+// ---- 画面分割 (左: 選択中のタブ / 右: splitTabId) ----
+let splitTabId = null;
+let _splitMainId = null;
+
+function toggleSplitView() {
+  if (splitTabId != null) splitTabId = null;
+  else {
+    const other = getGroupTabs(activeGroupId).find(t => t.id !== activeTabId);
+    splitTabId = other ? other.id : createTab(null, false);
+  }
+  applySplit();
+}
+
+function applySplit() {
+  if (splitTabId != null) {
+    // 右側のタブが選ばれたら左右を入れ替える
+    if (activeTabId === splitTabId) splitTabId = _splitMainId;
+    if (splitTabId === activeTabId || !getGroupTabs(activeGroupId).some(t => t.id === splitTabId)) splitTabId = null;
+  }
+  _splitMainId = activeTabId;
+  const tab = tabs.find(t => t.id === splitTabId);
+  if (tab) ensureTabLoaded(tab);
+  const area = document.getElementById('content-area');
+  area.classList.toggle('split', !!tab);
+  area.querySelectorAll(':scope > .tab-content').forEach(c =>
+    c.classList.toggle('split-right', !!tab && Number(c.dataset.id) === splitTabId));
+  renderSplitBar(tab);
+}
+
+function renderSplitBar(tab) {
+  let bar = document.getElementById('split-bar');
+  if (!tab) { if (bar) bar.remove(); return; }
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'split-bar';
+    bar.innerHTML = '<select aria-label="右側のタブ"></select><button type="button" title="左右を入れ替え">⇄</button><button type="button" title="分割を閉じる">✕</button>';
+    const sel = bar.querySelector('select');
+    const [swap, close] = bar.querySelectorAll('button');
+    sel.onchange = () => { splitTabId = Number(sel.value); applySplit(); };
+    swap.onclick = () => setActiveTab(splitTabId);
+    close.onclick = toggleSplitView;
+    document.getElementById('content-area').appendChild(bar);
+  }
+  const options = getGroupTabs(activeGroupId).filter(t => t.id !== activeTabId)
+    .map(t => new Option(t.title || 'New Tab', t.id, false, t.id === splitTabId));
+  bar.querySelector('select').replaceChildren(...options);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  // 切り替えバー自身の更新には反応しない (無限ループ防止)
+  new MutationObserver(records => {
+    if (records.some(r => !r.target.closest('#split-bar'))) applySplit();
+  }).observe(document.getElementById('content-area'),
+    { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+});

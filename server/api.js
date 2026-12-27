@@ -166,7 +166,7 @@ function _getChecked(url, signal) {
       agent: isHttps ? upstreamHttpsAgent : upstreamHttpAgent,
       headers: {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-        "Accept": "image/avif,image/webp,image/png,image/svg+xml,image/x-icon,image/*;q=0.8,*/*;q=0.5",
+        "Accept": "image/webp,image/png,image/x-icon,image/*;q=0.8,*/*;q=0.5",
       },
       signal,
     }, resolveRes);
@@ -196,17 +196,19 @@ async function _fetchImageCandidate(url) {
     chunks.push(chunk);
   }
   if (size < 64) return null;
-  const ct = String(r.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+  // Content-Type は信用せず中身で判定する。SVG はスクリプトを含めるので返さない
   const buf = Buffer.concat(chunks, size);
-  if (ct.startsWith("image/")) {
-    return { contentType: ct, body: buf };
-  }
-  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
-    return { contentType: "image/png", body: buf };
-  }
-  if (buf[0] === 0x00 && buf[1] === 0x00 && buf[2] === 0x01 && buf[3] === 0x00) {
-    return { contentType: "image/x-icon", body: buf };
-  }
+  const type = _sniffRasterType(buf);
+  return type ? { contentType: type, body: buf } : null;
+}
+
+function _sniffRasterType(buf) {
+  const hex = buf.subarray(0, 12).toString("hex");
+  if (hex.startsWith("89504e47")) return "image/png";
+  if (hex.startsWith("00000100")) return "image/x-icon";
+  if (hex.startsWith("47494638")) return "image/gif";
+  if (hex.startsWith("ffd8ff")) return "image/jpeg";
+  if (hex.startsWith("52494646") && hex.slice(16) === "57454250") return "image/webp";
   return null;
 }
 

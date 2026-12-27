@@ -511,6 +511,18 @@ const TC_ACCOUNT = (() => {
     saveSiteZoom:    (v) => localStorage.setItem('libreda_site_zoom', JSON.stringify(v)),
   };
 
+  // 追加でバックアップする端末の設定。URL は危険な形式 (javascript: など) を読み込まない
+  const BACKUP_EXTRA_KEYS = {
+    libreda_tab_sleep_min: /^\d{1,4}$/,
+    libreda_translate_lang: /^[A-Za-z-]{2,8}$/,
+    sitename: /^[^<>]*$/,
+    favicon_preset: /^[\w-]*$/,
+    faviconurl: /^(https?:\/\/|data:image\/|\/(?!\/))/i,
+    panicKey: /^.{1,32}$/,
+    panicURL: /^(https?:\/\/|[\w-]+(\.[\w-]+)+(:\d+)?([\/?#]|$))/i,
+    ABCDirect: /^(https?:\/\/|[\w-]+(\.[\w-]+)+(:\d+)?([\/?#]|$))/i,
+  };
+
   const API = {
     currentUser: () => _current ? _current.username : null,
     currentAccount: () => _current,
@@ -780,6 +792,8 @@ const TC_ACCOUNT = (() => {
           siteUaModes,
           theme: localStorage.getItem('go_theme') || 'dark',
           customTheme,
+          extra: Object.fromEntries(Object.keys(BACKUP_EXTRA_KEYS)
+            .map(k => [k, localStorage.getItem(k)]).filter(([, v]) => v !== null)),
         },
       };
     },
@@ -859,6 +873,10 @@ const TC_ACCOUNT = (() => {
           localStorage.setItem('tc_site_ua_modes', JSON.stringify(ua));
         }
         if (['dark', 'light', 'system', 'custom'].includes(src.theme)) localStorage.setItem('go_theme', src.theme);
+        for (const [k, ok] of Object.entries(BACKUP_EXTRA_KEYS)) {
+          const v = src.extra && src.extra[k];
+          if (typeof v === 'string' && v.length <= 4096 && ok.test(v)) localStorage.setItem(k, v);
+        }
         if (src.customTheme && typeof src.customTheme === 'object' && window.TC_PREFS && typeof window.TC_PREFS.saveCustomTheme === 'function') {
           window.TC_PREFS.saveCustomTheme(src.customTheme);
         }

@@ -21,6 +21,9 @@ const SAFE_LOCAL_BG_RE = /^\/backgrounds\/[a-zA-Z0-9._-]+\.(?:png|jpe?g|webp|gif
 const LOGIN_FAIL_LIMIT = 5;
 const LOGIN_LOCK_MS = 5 * 60 * 1000;
 const _loginFails = new Map();
+// __proto__ は保存できず、account は account.json が読めなくなるので登録させない
+const RESERVED_USERNAME_RE = /^(__proto__|account)$/i;
+const _pendingNames = new Set();
 
 let _users = null;
 const _sessions = new Map();
@@ -46,8 +49,16 @@ async function _atomicWriteJson(filePath, data, pretty = false) {
   await rename(tmp, filePath);
 }
 
-async function _load() {
-  if (_users) return _users;
+let _loadPromise = null;
+// 同時に呼ばれても読み込みは1回だけにする
+function _load() {
+  return (_loadPromise ??= _readUsers().catch((e) => {
+    _loadPromise = null;
+    throw e;
+  }));
+}
+
+async function _readUsers() {
   await mkdir(AUTH_DIR, { recursive: true, mode: 0o700 });
   if (existsSync(AUTH_FILE)) {
     try {
@@ -350,6 +361,9 @@ export function attachAuthRoutes(app) {
       if (typeof username !== "string" || !USERNAME_RE.test(username)) {
         return res.status(400).json({ error: "ユーザー名は英数字・_・- の1〜32文字です" });
       }
+      if (RESERVED_USERNAME_RE.test(username)) {
+        return res.status(400).json({ error: "そのユーザー名は使えません" });
+      }
       if (typeof password !== "string" || password.length < MIN_PASSWORD_LEN || password.length > MAX_PASSWORD_LEN) {
         return res.status(400).json({ error: `パスワードは${MIN_PASSWORD_LEN}〜${MAX_PASSWORD_LEN}文字にしてください` });
       }
@@ -357,10 +371,16 @@ export function attachAuthRoutes(app) {
         return res.status(400).json({ error: "アイコン画像が不正です（PNG/JPEG/WebP/GIF・512KB以下）" });
       }
       const users = await _load();
-      if (_findUserKey(users, username)) {
+      const lowerName = username.toLowerCase();
+      if (_findUserKey(users, username) || _pendingNames.has(lowerName)) {
         return res.status(409).json({ error: "そのユーザー名はすでに使われています" });
       }
-      const { salt, hash } = await _hashPassword(password);
+      // ハッシュ計算を待つ間に、同じ名前の登録が割り込まないようにする
+      _pendingNames.add(lowerName);
+      const { salt, hash } = await _hashPassword(password).catch((e) => {
+        _pendingNames.delete(lowerName);
+        throw e;
+      });
       users[username] = {
         username,
         salt,
@@ -370,6 +390,7 @@ export function attachAuthRoutes(app) {
         createdAt: Date.now(),
         admin: false,
       };
+      _pendingNames.delete(lowerName);
       await _persist();
 
       const oldCookie = parseCookies(req).tc_session;

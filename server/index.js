@@ -34,11 +34,8 @@ app.get("/worksheets/libreda-icon.svg", (req, res) => res.redirect(301, "/icons/
 app.use(userDataReadRouter);
 app.use(infoRouter);
 app.use(veloSwRouter);
-app.use(infoRouter);
 app.use(faviconRouter);
 app.use(translateRouter);
-app.use(staticRouter);
-app.use(staticRouter);
 app.use(staticRouter);
 app.use(veloServiceRouter);
 app.use(userDataWriteRouter);

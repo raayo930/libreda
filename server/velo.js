@@ -62,6 +62,9 @@ const appStaticOpts = {
   setHeaders(res, filePath) {
     if (/\.(html?|json)$/i.test(filePath) || /sw\.js$/i.test(filePath)) {
       res.setHeader("Cache-Control", "no-cache");
+    } else if (/[\\/]public[\\/](icons|backgrounds)[\\/]/.test(filePath)) {
+      // アイコンと背景画像はめったに変わらないので長く持たせる
+      res.setHeader("Cache-Control", "public, max-age=604800, stale-while-revalidate=2592000");
     } else {
       res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
     }

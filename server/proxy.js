@@ -102,6 +102,34 @@ export const bare = createBareServer("/bare/", {
   },
 });
 
+// bare-server-node はエラー応答の JSON に stack (サーバー内のパス) を入れるので取り除く。
+// 中継先の応答 (x-bare-status 付き) には手を付けない
+const _routeBareRequest = bare.routeRequest.bind(bare);
+bare.routeRequest = (req, res) => {
+  const writeHead = res.writeHead.bind(res);
+  res.writeHead = (status, ...rest) => {
+    const headers = rest[rest.length - 1];
+    if (status >= 400 && !headers?.["x-bare-status"]) {
+      const end = res.end.bind(res);
+      const chunks = [];
+      if (headers) delete headers["content-length"];
+      res.write = (chunk) => { chunks.push(Buffer.from(chunk)); return true; };
+      res.end = (chunk) => {
+        if (chunk && typeof chunk !== "function") chunks.push(Buffer.from(chunk));
+        let body = Buffer.concat(chunks).toString();
+        try {
+          const json = JSON.parse(body);
+          delete json.stack;
+          body = JSON.stringify(json);
+        } catch {}
+        return end(body);
+      };
+    }
+    return writeHead(status, ...rest);
+  };
+  return _routeBareRequest(req, res);
+};
+
 function safeCachedDnsLookup(hostname, options, callback) {
   if (typeof options === "function") {
     callback = options;
@@ -382,6 +410,13 @@ export function _bareRamSet(key, entry) {
   _bareRamBytes += entry.size;
 }
 
+// 独自ヘッダー (X-API-Key など) で応答が変わる恐れがあるので、
+// ここにあるヘッダーだけの要求を共有キャッシュの対象にする
+const CACHE_SAFE_REQ_HEADER_RE = /^(accept|accept-encoding|accept-language|cache-control|connection|dnt|host|origin|pragma|priority|purpose|referer|upgrade-insecure-requests|user-agent|sec-[a-z0-9-]+)$/i;
+function _onlyCacheSafeHeaders(names) {
+  return names.every((n) => CACHE_SAFE_REQ_HEADER_RE.test(n));
+}
+
 export function _extractBareCacheKey(req) {
   if (req.method !== "GET") return null;
   const urlPath = String(req.url || "").split("?")[0];
@@ -414,6 +449,8 @@ export function _extractBareCacheKey(req) {
   if (/accounts\.google\.com|challenges\.cloudflare\.com/i.test(String(host)) || String(path).startsWith("/cdn-cgi/")) {
     return null;
   }
+  const forwarded = String(req.headers["x-bare-forward-headers"] || "").split(",").map((v) => v.trim()).filter(Boolean);
+  if (!_onlyCacheSafeHeaders(forwarded)) return null;
   let hdrStr = req.headers["x-bare-headers"];
   if (!hdrStr) {
     const parts = [];
@@ -426,12 +463,7 @@ export function _extractBareCacheKey(req) {
   if (hdrStr) {
     try {
       const parsed = JSON.parse(hdrStr);
-      for (const k of Object.keys(parsed || {})) {
-        const lk = k.toLowerCase();
-        if (lk === "cookie" || lk === "authorization" || lk === "range" || lk === "if-none-match" || lk === "if-modified-since") {
-          return null;
-        }
-      }
+      if (!_onlyCacheSafeHeaders(Object.keys(parsed || {}))) return null;
     } catch {
       return null;
     }
@@ -1014,8 +1046,7 @@ xrMuxWss.on("connection", (ws) => {
     const canCache = method === "GET"
       && !/accounts\.google\.com|challenges\.cloudflare\.com/i.test(u.hostname)
       && !u.pathname.startsWith("/cdn-cgi/")
-      && !reqHdrs["cookie"] && !reqHdrs["authorization"] && !reqHdrs["range"]
-      && !reqHdrs["if-none-match"] && !reqHdrs["if-modified-since"];
+      && _onlyCacheSafeHeaders(Object.keys(reqHdrs));
     const cacheKey = canCache
       ? `/bare/v3/|${u.protocol}//${u.hostname}:${u.port || (u.protocol === "https:" ? "443" : "80")}${u.pathname}${u.search}`
       : null;

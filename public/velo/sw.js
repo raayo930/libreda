@@ -1150,7 +1150,7 @@ const APP_OWN_PREFIXES = [
   '/pages/settings.html',
   '/css/browser.css',
   '/css/devtools.css',
-  '/js/browser.js',
+  '/js/browser/',
   '/js/account.js',
   '/js/prefs.js',
   '/js/shortcuts.js',
